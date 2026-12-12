@@ -4,6 +4,7 @@
  */
 import type { ClipTile, Concept, Hook, JournalRow, MobileReview, ReviewItem, ReviewState, TrackRow, Workspace } from "./view";
 import { C } from "./view";
+import { defaultDescription, normalizeTags } from "./caption";
 import { env } from "./env";
 import { supabaseServer } from "./supabase/server";
 import type { Clip, ClipStatus, Track } from "./types";
@@ -456,7 +457,11 @@ export async function getMobileReview(token: string): Promise<MobileReview | nul
 
 /* ---------- Publishing (Buffer) ---------- */
 
-export type PublishClip = ClipTile & { trackId: string; track: string; bufferPostId: string | null; owned: boolean };
+export type PublishClip = ClipTile & {
+  trackId: string; track: string; bufferPostId: string | null; owned: boolean;
+  /** What the post says when the user leaves the fields empty. */
+  defaultText: string; defaultTags: string;
+};
 
 /** Approved clips waiting for Buffer + clips already sent there, newest first. */
 export async function getPublishClips(): Promise<PublishClip[]> {
@@ -464,19 +469,21 @@ export async function getPublishClips(): Promise<PublishClip[]> {
   const [{ data, error }, { data: auth }] = await Promise.all([
     sb
       .from("clips")
-      .select(`${TILE_COLS},buffer_post_id,tracks(title,analysis,owner_id)`)
+      .select(`${TILE_COLS},buffer_post_id,tracks(title,artist,analysis,owner_id)`)
       .in("status", ["APPROVED", "SCHEDULED"])
       .order("updated_at", { ascending: false })
       .limit(100),
     sb.auth.getUser(),
   ]);
   if (error) throw error;
-  type Row = ClipRow & { buffer_post_id: string | null; tracks: { title: string; analysis: Analysis | null; owner_id: string | null } | null };
+  type Row = ClipRow & { buffer_post_id: string | null; tracks: { title: string; artist: string | null; analysis: Analysis | null; owner_id: string | null } | null };
   return ((data ?? []) as unknown as Row[]).map((r) => ({
     ...toTile(r, segmentsOf(r.tracks?.analysis ?? null)),
     trackId: r.track_id,
     track: r.tracks?.title ?? "—",
     bufferPostId: r.buffer_post_id,
     owned: Boolean(auth.user && r.tracks?.owner_id === auth.user.id),
+    defaultText: defaultDescription({ overlay: r.concepts?.on_screen_text, artist: r.tracks?.artist, title: r.tracks?.title }),
+    defaultTags: normalizeTags(r.concepts?.hashtags ?? []),
   }));
 }
