@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 import { PageHead } from "@/components/ui";
 import { getCampaign } from "@/lib/campaigns";
 import { StatusPill } from "../StatusPill";
 import { DeleteCampaign } from "./DeleteCampaign";
 import { VideoPromptPanel } from "./VideoPromptPanel";
+import { CampaignVideoPanel } from "./CampaignVideoPanel";
 
 export const metadata: Metadata = { title: "Campanie" };
 export const dynamic = "force-dynamic";
@@ -16,7 +18,8 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
   if (!c) notFound();
   const products = c.assets.filter((a) => a.kind === "product");
   const logo = c.assets.find((a) => a.kind === "logo");
-  const outputs = c.assets.filter((a) => a.kind === "output");
+  const outputs = c.assets.filter((a) => a.kind === "output").reverse(); // cel mai nou primul
+  const error = typeof c.result?.error === "string" ? c.result.error : null;
 
   return (
     <div className="stack main-wide" style={{ gap: 24 }}>
@@ -27,7 +30,10 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
 
       <div className="cmp-layout">
         <div className="stack" style={{ gap: 16 }}>
-          <VideoPromptPanel id={c.id} brief={c.prompt} initial={c.video_prompt} initialMeta={c.video_prompt_meta} />
+          <Suspense>
+            <CampaignVideoPanel id={c.id} status={c.status} error={error} videoUrl={outputs[0]?.url ?? null} />
+          </Suspense>
+          <VideoPromptPanel key={c.video_prompt_at ?? "none"} id={c.id} brief={c.prompt} initial={c.video_prompt} initialMeta={c.video_prompt_meta} />
           <section className="card stack">
             <div className="row-between">
               <h2 className="h3">Artist · {c.artist_name ?? "—"}</h2>
@@ -54,13 +60,18 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
 
 
           <section className="card stack">
-            <h2 className="h3">Rezultate</h2>
+            <h2 className="h3">Toate video-urile</h2>
             {outputs.length ? (
-              <div className="photo-grid">
-                {outputs.map((o) => <div key={o.id} className="photo-tile" aria-pressed="true">{o.url ? <img src={o.url} alt="" /> : null}</div>)}
+              <div className="grid-auto" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))" }}>
+                {outputs.map((o) => (
+                  <div key={o.id} className="stack-sm">
+                    {o.url ? <video src={o.url} controls playsInline preload="metadata" style={{ width: "100%", borderRadius: 10, background: "#000" }} /> : null}
+                    {o.url ? <a className="sub" href={o.url} download>Descarcă mp4</a> : null}
+                  </div>
+                ))}
               </div>
             ) : (
-              <div className="sub">Încă nimic generat. Generarea se leagă în pasul următor.</div>
+              <div className="sub">Încă niciun video generat.</div>
             )}
           </section>
         </div>

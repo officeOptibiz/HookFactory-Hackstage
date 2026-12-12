@@ -380,3 +380,4 @@ button:disabled { cursor: not-allowed; opacity: .7; }
   .cmp-layout { grid-template-columns: 1fr; }
   .cmp-aside { position: static; }
 }
+@keyframes pulse { 50% { opacity: .35; } }

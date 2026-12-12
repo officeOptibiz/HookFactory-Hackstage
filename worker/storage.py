@@ -36,10 +36,11 @@ def check():
         return {"backend": "s3", "ok": False, "error": type(e).__name__}
 
 
-def put(local_path, key, content_type="video/mp4"):
-    """Urcă fișierul; întoarce storage_key (niciodată un URL public)."""
+def put(local_path, key, content_type="video/mp4", bucket=None):
+    """Urcă fișierul; întoarce storage_key (niciodată un URL public). `bucket`: alt bucket din același
+    proiect Supabase (ex. hookfactory-campaigns); implicit S3_BUCKET."""
     if backend() == "s3":
-        _client().upload_file(str(local_path), os.environ["S3_BUCKET"], key, ExtraArgs={"ContentType": content_type})
+        _client().upload_file(str(local_path), bucket or os.environ["S3_BUCKET"], key, ExtraArgs={"ContentType": content_type})
     else:
         dest = local_path_for(key)
         dest.parent.mkdir(parents=True, exist_ok=True)

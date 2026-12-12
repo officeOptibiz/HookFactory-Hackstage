@@ -29,7 +29,7 @@ Rules:
   (hair, makeup, outfit, accessories) taken from the photos, changed only where the user asked for a different look;
   end with "stays exactly the same in every shot". Use he/she/they matching how the artist presents in the photos.
 - Paragraph 2: the shot list with exact timestamps ("0–2s: …", then "hard cut to …"). Total exactly the requested duration.
-  8–12 shots for 15–20 s, fewer for shorter. Alternate artist shots with product hero shots (macro, rotation, light streak).
+  6–8 shots for 15 s, 4–5 for 10 s, 2–3 for 5 s. Alternate artist shots with product hero shots (macro, rotation, light streak).
   At least one shot where the artist holds the product with its front facing the camera. Every shot has its own camera move.
 - The final shot: the brand logo alone, centred, still and sharp, on a clean background matching the setting, if a logo
   image is given. Without a logo: the product alone as a hero packshot with the brand name only if a brand name is given.
@@ -38,6 +38,10 @@ Rules:
 - Describe the product precisely from its photos (shape, colour, material, label). Never invent text on the product.
 - Respect the setting, mood and anything specific the user asked for; fill the rest with strong, concrete visual ideas.
 - No on-screen text or subtitles except the logo. No other people unless the user asks.
+- The video model gets the photos as reference images: call the artist "the woman/man/person from the reference images"
+  once in paragraph 1, then she/he/they. Keep the product and logo "exactly as in the reference images".
+- HARD LIMIT: the whole video_prompt must be at most 2200 characters (the video model truncates longer prompts).
+  The example is longer; be just as concrete but tighter.
 - Plain prose, no markdown, no bullet points, no headings."""
 
 SCHEMA = {
@@ -58,6 +62,8 @@ def _check(data: dict, duration: int) -> Optional[str]:
     p = data.get("video_prompt", "")
     if len(p) < 400:
         return "video_prompt e prea scurt: scrie toate cele trei paragrafe, ca în exemplu."
+    if len(p) > MAX_CHARS:
+        return f"video_prompt are {len(p)} caractere; limita e {MAX_CHARS}. Scurtează-l păstrând toate cadrele și structura."
     if "0–" not in p and "0-" not in p:
         return "Lipsesc timestamp-urile (0–2s: …). Respectă structura exemplului."
     if abs(float(data.get("duration_s", 0)) - duration) > 1:
@@ -65,7 +71,10 @@ def _check(data: dict, duration: int) -> Optional[str]:
     return None
 
 
-def video_prompt(brief: dict, images: dict, duration: int = 20) -> dict:
+MAX_CHARS = 2300   # Kling: 2500 cu tot cu fraza despre pozele de referință pusă în față
+
+
+def video_prompt(brief: dict, images: dict, duration: int = 15) -> dict:
     """brief: {request, artist, product_name, product_description, brand_name, aspect_ratio, extra}
     images: {"artist": [url], "product": [url], "logo": url|None} (URL-uri semnate, citite de OpenAI)."""
     lines = [

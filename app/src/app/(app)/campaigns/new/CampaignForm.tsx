@@ -12,7 +12,6 @@ const ACCEPT = "image/png,image/jpeg,image/webp,image/avif";
 const ACCEPT_LOGO = `${ACCEPT},image/svg+xml`;
 const RATIOS: { v: AspectRatio; label: string }[] = [
   { v: "9:16", label: "9:16 Story / Reels" },
-  { v: "4:5", label: "4:5 Feed" },
   { v: "1:1", label: "1:1 Pătrat" },
   { v: "16:9", label: "16:9 Banner" },
 ];
@@ -211,7 +210,7 @@ export function CampaignForm({ artists }: { artists: Artist[] }) {
         aspect_ratio: ratio,
         assets,
       });
-      router.push(`/campaigns/${id}`);
+      router.push(`/campaigns/${id}?launch=1`);
       router.refresh();
     } catch (e2) {
       if (uploaded.length) await sb.storage.from(BUCKET).remove(uploaded).catch(() => null);
@@ -404,7 +403,7 @@ export function CampaignForm({ artists }: { artists: Artist[] }) {
           <div>Format: <span className="mono" style={{ color: "var(--fg-3)" }}>{ratio}</span></div>
         </div>
         <button type="submit" className="btn btn-primary btn-lg btn-lift" disabled={!ready || busy}>
-          <Icon d={SPARK_PATH} /> {busy ? "Se creează…" : "Creează campania"}
+          <Icon d={SPARK_PATH} /> {busy ? "Se creează…" : "Creează campania și video-ul"}
         </button>
         {msg ? (
           <div role={msg.error ? "alert" : "status"} className={msg.error ? "c-red" : "c-muted"} style={{ fontSize: 13 }}>{msg.text}</div>

@@ -117,6 +117,8 @@ def health():
         "video_encoder": renderer.video_encoder(), "cpus": os.cpu_count(), "cpu_limit": renderer.cpu_limit(),
         "video_ai": __import__("veo").provider(),
         "seedance": __import__("seedance").backend() if __import__("seedance").available() else None,
+        "kling": ({"endpoint": __import__("kling").ENDPOINT, "live": __import__("kling").live()}
+                  if __import__("kling").available() else None),
         "twin": "heygen" if __import__("twin").available() else None,
         "trends": "apify" if os.getenv("APIFY_TOKEN") else "example",
     }}
@@ -389,7 +391,7 @@ def ai_shots_endpoint(req: AiShotsRequest):
 def ai_job_endpoint(job_id: str):
     """{status: running|done|failed, result (ca la /ai-shots), error, elapsed_s}. Interoghează la ~10 s."""
     j = JOBS.get(job_id)
-    if j is None and job_id[:4] in ("aij_", "twj_") and job_id[4:].isalnum():
+    if j is None and job_id[:4] in ("aij_", "twj_", "cmj_") and job_id[4:].isalnum():
         try:                                       # după un redeploy: din copia din bucket
             TMP.mkdir(exist_ok=True)
             f = TMP / f"job_{job_id}.json"
@@ -415,7 +417,7 @@ class CampaignPromptRequest(BaseModel):
     product_description: Optional[str] = None
     brand_name: Optional[str] = None
     aspect_ratio: Literal["9:16", "1:1", "4:5", "16:9"] = "9:16"
-    duration_s: int = Field(default=20, ge=5, le=30)
+    duration_s: int = Field(default=15, ge=3, le=15)        # Kling: 3–15 s
     extra: Optional[str] = Field(default=None, max_length=1000)
     artist_images: list[str] = []                          # URL-uri semnate
     product_images: list[str] = []
@@ -426,12 +428,85 @@ class CampaignPromptRequest(BaseModel):
 def campaign_prompt_endpoint(req: CampaignPromptRequest):
     """→ {title, duration_s, shots, video_prompt, summary_ro}"""
     import campaign
+    import kling
     brief = req.model_dump(include={"request", "artist", "product_name", "product_description", "brand_name", "aspect_ratio", "extra"})
+    brief["aspect_ratio"] = kling.ratio(req.aspect_ratio)
     images = {"artist": req.artist_images, "product": req.product_images, "logo": req.logo_image}
     try:
         return campaign.video_prompt(brief, images, req.duration_s)
     except RuntimeError as e:
         raise HTTPException(502, f"promptul campaniei a eșuat: {e}") from None
+
+
+class CampaignVideoRequest(BaseModel):
+    campaign_id: str
+    video_prompt: str = Field(min_length=50, max_length=2400)   # deja transformat de /campaign-prompt
+    duration_s: int = Field(default=15, ge=3, le=15)
+    aspect_ratio: Literal["9:16", "1:1", "4:5", "16:9"] = "9:16"
+    sound: bool = True
+    mode: Optional[Literal["std", "pro", "4k"]] = None
+    artist_images: list[str] = []                              # URL-uri semnate, în ordinea dorită
+    product_images: list[str] = []
+    logo_image: Optional[str] = None
+    output_bucket: str = "hookfactory-campaigns"
+    output_key: str = Field(pattern=r"^[0-9a-f-]{36}/campaigns/cmp_[0-9a-f]{8}/output/[A-Za-z0-9_.-]+\.mp4$")
+    dry_run: bool = False
+    estimate: bool = False                                     # cere și costul la Higgsfield (gratuit)
+
+
+@app.post("/campaign-video", dependencies=[Depends(auth)])
+def campaign_video_endpoint(req: CampaignVideoRequest):
+    """Kling (Higgsfield) cu toate pozele ca referințe → mp4 în bucketul campaniilor (output_key).
+
+    Fără CAMPAIGN_VIDEO_LIVE=true sau cu dry_run: NU trimite nimic plătit, întoarce corpul exact care ar pleca
+    (+ estimarea, dacă e cerută). Altfel: 202 {job_id}; starea la /jobs/{job_id}
+    (result: {video_key, request_id, model, elapsed_s, body})."""
+    import kling
+    art, prod, logo = kling.pick_refs(req.artist_images, req.product_images, req.logo_image)
+    prompt = kling.ref_preamble(len(art), len(prod), len(logo)) + req.video_prompt.strip()
+    try:
+        body = kling.build(prompt, art + prod + logo, req.duration_s, req.aspect_ratio, req.sound, req.mode)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+    info = {"endpoint": f"{kling.HF_API}/{kling.ENDPOINT}", "body": body, "prompt_chars": len(body["prompt"]),
+            "refs": {"artist": len(art), "product": len(prod), "logo": len(logo),
+                     "dropped": len(req.artist_images) + len(req.product_images) + (1 if req.logo_image else 0) - len(body["image_urls"])},
+            "output": f"{req.output_bucket}/{req.output_key}", "live": kling.live(), "has_key": kling.available()}
+    if req.dry_run or not kling.live():
+        if req.estimate and kling.available():
+            info["estimate"] = kling.estimate(body)
+        return {"dry_run": True, **info}
+
+    if not kling.available():
+        raise HTTPException(400, "worker-ul nu are HIGGSFIELD_KEY")
+    key = hashlib.sha256(json.dumps({**body, "image_urls": [u.split("?")[0] for u in body["image_urls"]],
+                                     "out": req.output_key}, sort_keys=True).encode()).hexdigest()[:20]
+    with _JOBS_LOCK:
+        for jid, j in JOBS.items():       # același apel deja pornit → același job (fără plată dublă)
+            if j["key"] == key and j["status"] in ("running", "done"):
+                return {"job_id": jid, "status": j["status"], "reused": True, **info}
+        job_id = "cmj_" + uuid.uuid4().hex[:12]
+        JOBS[job_id] = {"job_id": job_id, "key": key, "status": "running", "campaign_id": req.campaign_id,
+                        "started_at": time.time()}
+    _save_job(job_id)
+
+    def run():
+        TMP.mkdir(exist_ok=True)
+        out = TMP / f"{job_id}.mp4"
+        try:
+            def on_status(st):
+                JOBS[job_id].update(st)
+                if st.get("hf_status") == "queued":
+                    _save_job(job_id)
+            res = kling.generate(body, out, on_status=on_status)
+            storage.put(out, req.output_key, content_type="video/mp4", bucket=req.output_bucket)
+            print(f"campaign-video {req.campaign_id}: {res}", flush=True)
+            return {**res, "video_key": req.output_key, "bucket": req.output_bucket, "body": body}
+        finally:
+            out.unlink(missing_ok=True)
+
+    threading.Thread(target=_job_worker, args=(job_id, run), daemon=True).start()
+    return {"job_id": job_id, "status": "running", "reused": False, **info}
 
 
 # ---------------------------------------------------------------------------------------------------------------
