@@ -20,6 +20,7 @@ ACTOR = os.getenv("APIFY_TRENDS_ACTOR", "automation-lab~tiktok-trends-scraper")
 CACHE_H = float(os.getenv("TRENDS_CACHE_HOURS", "12"))
 CACHE_DIR = Path(__file__).resolve().parent / "tmp" / "trends"
 MAX_ITEMS = 30
+MIN_SCORE = 50      # sub asta: potrivire slabă, nu o arătăm
 
 # Fără token: formate și hashtag-uri generice, ca exemplu de interfață. Fără cifre (nu sunt date reale).
 EXAMPLE = [
@@ -108,7 +109,8 @@ Reguli:
 - `text_pe_ecran`: textul scurt pentru clip (max ~70 de caractere; la pov începe cu „POV:”).
 - `template`: karaoke | pov | beat_montage — cel mai potrivit pentru idee.
 - `hashtags`: 3–5, fără #, din listă sau evidente pentru piesă (numele artistului, genul).
-- Sortează după potrivire; `scor` 0–100."""
+- Varietate: fiecare trend o singură dată; folosește toate hook-urile și cel puțin două template-uri diferite.
+- Sortează după potrivire; `scor` 0–100. Dacă un trend nu se potrivește, nu-l include (mai bine mai puține)."""
 
 SCHEMA = {
     "type": "object", "additionalProperties": False, "required": ["potriviri"],
@@ -147,13 +149,18 @@ def match(trends, segments, title="", artist="", n=5):
             return f"Trenduri care nu sunt în listă: {bad}. Folosește doar numele exacte din listă."
         if badseg:
             return f"segment_id inexistent: {badseg}. Valori permise: {sorted(seg_ids)}."
+        names_used = [p["trend"] for p in d["potriviri"]]
+        if len(set(names_used)) < len(names_used):
+            return "Fiecare trend o singură dată (ai repetat unul)."
+        if len(d["potriviri"]) >= 3 and len({p["template"] for p in d["potriviri"]}) < 2:
+            return "Folosește cel puțin două template-uri diferite."
         if not d["potriviri"]:
             return "Alege cel puțin o potrivire."
         return None
 
     d = chat_json(SYSTEM, user, SCHEMA, name="trenduri", check=check)
     by_name = {t["name"]: t for t in items}
-    out = sorted(d["potriviri"], key=lambda p: -p["scor"])[:n]
+    out = [p for p in sorted(d["potriviri"], key=lambda p: -p["scor"]) if p["scor"] >= MIN_SCORE][:n]
     for i, p in enumerate(out, 1):
         t = by_name.get(p["trend"], {})
         p["hashtags"] = [h.lstrip("#").strip() for h in p["hashtags"] if h.strip()][:5]
