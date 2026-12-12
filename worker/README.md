@@ -182,3 +182,27 @@ AI-ul nu poate inventa versuri și nu poate muta hook-ul în altă parte a piese
 - `changed: false` + `clip: null` → nimic din comentariu nu se poate aplica (ex. „alt videoclip cu Alina pe plajă”); `unsupported` spune ce anume. Aplicația afișează asta, fără randare.
 - `summary` e scris pentru jurnalul de aprobări.
 - Timp: ~2 s interpretarea + randarea obișnuită (~15–25 s pe Railway).
+
+## Watermark audio per destinatar: `POST /watermark`, `POST /detect`
+
+Fiecare preview trimis în afară (jurat, studio, radio) primește un watermark **inaudibil, unic** (16 biți).
+Când piesa apare online, se urcă fișierul găsit și aflăm din ce link a scăpat.
+
+Metodă proprie (spread-spectrum, fără ML, `worker/watermark.py`): variații de ±1.5 dB în benzi înguste între 1 și 9 kHz, cu semn
+pseudo-aleator în timp, după cheia secretă `WATERMARK_KEY` (setată pe Railway). **Rezistă la** re-encodare MP3 / AAC,
+tăieri (fragmente de 10–15 s), mono, schimbări de volum și EQ. Fără `WATERMARK_KEY` se folosește o cheie demo.
+*(În plan era AudioSeal; l-am înlocuit: fără PyTorch în container, iar varianta proprie a ieșit mai robustă pe fragmente scurte.)*
+
+**`POST /watermark`** (JSON) — ~7 s pe piesă întreagă
+```json
+{ "track_id": "trk_1", "audio_url": "<signed url>", "recipient": "jurat-1" }
+```
+→ `{ "watermark_id": "wm_ab12cd34", "track_id": "trk_1", "recipient": "jurat-1", "message_bits": "0011111100001110", "storage_key": "watermarked/trk_1/wm_ab12cd34.mp3" }`
+Aplicația inserează rândul în `watermarks` (id, track_id, recipient, message_bits, storage_key) și dă destinatarului un link semnat
+spre `storage_key`. Opțional se pot trimite `message_bits` / `watermark_id` proprii (la coliziune pe `message_bits UNIQUE`, se reapelează).
+
+**`POST /detect`** (multipart) — < 1 s
+- `file`: fișierul găsit (mp3, m4a, wav, chiar mp4 de pe TikTok)
+- `candidates` (opțional, **recomandat**): `message_bits` cunoscute, separate prin virgulă — de ex. toate din `watermarks` pentru piesa respectivă.
+→ `{ "detected": true, "confidence": 0.87, "message_bits": "0011111100001110", ... }` → aplicația caută `message_bits` în `watermarks` și arată destinatarul.
+`detected: false` → fișierul nu are watermark-ul nostru (sau e prea scurt / prea distorsionat).
