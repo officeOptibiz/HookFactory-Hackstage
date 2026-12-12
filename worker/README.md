@@ -250,13 +250,15 @@ Fără `segments` → doar lista de trenduri. `period`: 7 | 30 | 120 zile.
 ```
 „Randează din trend” = `POST /render` cu `match.concept` și segmentul lui.
 
-## Cadre generate cu AI (Veo): `POST /ai-shots`, `ai_visuals` / `ai_shot_urls` în `/render`
+## Cadre generate cu AI (Gemini Omni Flash): `POST /ai-shots`, `ai_visuals` / `ai_shot_urls` în `/render`
 
-Veo generează cadre video scurte (≈6 s, 9:16) din ideea clipului / a trendului și din versuri; randarea le taie **pe beat printre cadrele reale**
+**Decizie (12 dec.): folosim Gemini Omni Flash** (`VIDEO_AI_PROVIDER=omni`, cheia `GEMINI_API_KEY`). Veo a fost oprit în Gemini API pe 22 oct. 2026 și e în retragere și pe Google Cloud, cu Omni ca înlocuitor; codul pentru Veo rămâne, nefolosit.
+
+Modelul generează cadre video scurte (≈6 s, 9:16, 1080p) din ideea clipului / a trendului și din versuri; randarea le taie **pe beat printre cadrele reale**
 (b-roll), iar **fără alte materiale (piesă fără videoclip) tot clipul e din cadre AI**. Prompturile le scrie LLM-ul (în engleză, cu o paletă comună
 ca să pară din același clip). Clipul primește eticheta „Conținut generat cu AI” și `ai_generated_background: true`.
 
-**Furnizor (automat):** **Veo** prin Google Cloud dacă sunt setate `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION` (`us-central1`) și `GOOGLE_CREDENTIALS_JSON` (cheia JSON a unui cont de serviciu cu rolul „Agent Platform User” / `roles/aiplatform.user`) — Veo nu mai merge cu cheia din AI Studio; altfel **Gemini Omni Flash** cu `GEMINI_API_KEY` (testat: 6 s 1080×1920, ~1–2 min / cadru, ~0,10 $/s; cererile simultane sunt refuzate, deci se generează pe rând, cu reîncercări). `VIDEO_AI_PROVIDER=veo|omni` forțează unul. `/health` → `"video_ai": "veo" | "omni" | null`.
+**Furnizor (automat):** **Veo** prin Google Cloud dacă e setat `VERTEX_API_KEY` (cheie API din Google Cloud → Credentials, legată de contul de serviciu; merge și când politica organizației interzice cheile JSON) sau `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION` (`us-central1`) și `GOOGLE_CREDENTIALS_JSON` (cheia JSON a unui cont de serviciu cu rolul „Agent Platform User” / `roles/aiplatform.user`) — Veo nu mai merge cu cheia din AI Studio; altfel **Gemini Omni Flash** cu `GEMINI_API_KEY` (testat: 6 s 1080×1920, ~1–2 min / cadru, ~0,10 $/s; cererile simultane sunt refuzate, deci se generează pe rând, cu reîncercări). `VIDEO_AI_PROVIDER=veo|omni` forțează unul. `/health` → `"video_ai": "veo" | "omni" | null`.
 
 **Reguli (în prompt + negative prompt):** fără text în imagine, fără fețe identificabile (oameni doar din spate / siluete / mâini),
 fără artistul sau persoane reale, fără voce. Clipurile cu AI nu pleacă automat prin Buffer.

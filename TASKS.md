@@ -29,9 +29,9 @@
 - **B:** QR pentru jurat, `kind` + `reason` pe hook și hook-ul pe forma de undă, eticheta AI / costul per clip, mutarea app-ului în **EU West** (acum e în `sfo`).
 - **Amândoi:** pitch-ul (4 slide-uri + demo 60 s / 4 min).
 
-**Nou de la A (17:40): cadre AI cu Veo** — gata în worker (lipsește doar cheia Google): b-roll generat din ideea trendului / versuri, tăiat pe beat printre cadrele reale; piesă fără videoclip → clip întreg din cadre AI; eticheta „Conținut generat cu AI” pe clip. Detalii: `worker/README.md` → „Cadre generate cu AI”.
-- [ ] **Răzvan:** cheie Gemini API (Google AI Studio, cu facturare) → `GEMINI_API_KEY` în `.env` + Railway (worker).
-- [ ] **B:** la randare, comutator „Cadre AI (Veo)” → `/render` cu `ai_visuals: {n: 3, idea}` (idea = ideea trendului, dacă vine din Trenduri); pe clip: eticheta AI (`ai_generated_background`) + costul; clipurile cu AI nu intră automat în Buffer.
+**Nou de la A: cadre AI cu Gemini Omni Flash** — gata și testat în worker (cheia e pe Railway): b-roll generat din ideea trendului / versuri, tăiat pe beat printre cadrele reale; piesă fără videoclip → clip întreg din cadre AI; eticheta „Conținut generat cu AI” pe clip. Detalii: `worker/README.md` → „Cadre generate cu AI”.
+- [x] **Răzvan:** `GEMINI_API_KEY` pe Railway (worker). Decizie: **Omni Flash**, nu Veo (Veo e retras din Gemini API și în retragere pe Google Cloud). ~1–2 min și ~0,62 $ / cadru de 6 s; la demo folosim cadre pre-generate.
+- [ ] **B:** la randare, comutator „Cadre AI” → `/render` cu `ai_visuals: {n: 3, idea}` (idea = ideea trendului, dacă vine din Trenduri); pe clip: eticheta AI (`ai_generated_background`) + costul; clipurile cu AI nu intră automat în Buffer.
 
 **Lock-in (Răzvan, 17:50):** provocarea aleasă = **Jackpot – „Automated content for artists”** (sau Content & Production, dacă formularul nu are Jackpot). Descrierea trimisă promite publicare pe **TikTok, Instagram și YouTube Shorts**.
 - [ ] **Mihnea:** canal **Instagram** în Buffer (pe lângă TikTok și YouTube Shorts), testat cu un clip aprobat.

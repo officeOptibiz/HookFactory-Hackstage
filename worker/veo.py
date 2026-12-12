@@ -37,9 +37,10 @@ def key():
 
 def vertex():
     """Veo merge doar prin Google Cloud (Gemini Enterprise Agent Platform / Vertex AI), nu cu cheia din AI Studio.
-    Variabile: GOOGLE_CLOUD_PROJECT, GOOGLE_CLOUD_LOCATION (us-central1), GOOGLE_CREDENTIALS_JSON (conținutul cheii
-    contului de serviciu, rol „Vertex AI User”)."""
-    return bool(os.getenv("GOOGLE_CLOUD_PROJECT") and os.getenv("GOOGLE_CREDENTIALS_JSON"))
+    Variabile: VERTEX_API_KEY (cheie API din Google Cloud → Credentials, legată de un cont de serviciu cu rolul
+    „Agent Platform User”), SAU GOOGLE_CLOUD_PROJECT + GOOGLE_CLOUD_LOCATION + GOOGLE_CREDENTIALS_JSON (cheie JSON)."""
+    return bool(os.getenv("VERTEX_API_KEY") or
+                (os.getenv("GOOGLE_CLOUD_PROJECT") and os.getenv("GOOGLE_CREDENTIALS_JSON")))
 
 
 OMNI_MODEL = os.getenv("OMNI_MODEL", "gemini-omni-flash-preview")
@@ -91,6 +92,9 @@ _clients = {}
 def _client():
     """Un singur client pe proces (clientul se închide dacă nu-l ținem în viață)."""
     from google import genai
+    if "c" not in _clients and os.getenv("VERTEX_API_KEY"):
+        # cheie API Google Cloud legată de Vertex AI (modul „express”) — fără cheie JSON de cont de serviciu
+        _clients["c"] = genai.Client(vertexai=True, api_key=os.environ["VERTEX_API_KEY"])
     if "c" not in _clients:
         from google.oauth2 import service_account
         info = json.loads(os.environ["GOOGLE_CREDENTIALS_JSON"])
