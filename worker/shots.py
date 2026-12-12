@@ -12,6 +12,7 @@ Utilizare:  python shots.py assets/videoclip.mp4
 import json
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 import numpy as np
@@ -21,7 +22,7 @@ CUT_FPS, CUT_K, CUT_MIN_DIFF = 12, 4.0, 8.0   # detectarea tăieturilor (vezi _c
 MIN_SHOT = 0.4            # cadrele mai scurte (flash-uri) se lipesc de vecin
 SAMPLE_FPS = 3            # imagini / s pentru detecția fețelor
 SAMPLE_W, SAMPLE_H = 480, 270
-VERSION = 3               # schimbă-l când se schimbă formatul, ca analiza să se refacă
+VERSION = 4               # schimbă-l când se schimbă formatul, ca analiza să se refacă
 
 
 def _probe(path):
@@ -63,6 +64,18 @@ def _cuts(path):
     return sorted(set(round(c, 3) for c in cuts)), black
 
 
+def _salient_cx(img, w, h):
+    """Unde e „ceva de văzut” pe orizontală (lumină + detalii), ca centru al decupajului când nu e nicio față.
+    Fereastra are lățimea decupajului 9:16; întoarce centrul ferestrei cu cea mai mare energie, în [0, 1]."""
+    g = img.mean(axis=2)
+    detail = np.abs(np.diff(g, axis=1)).mean(axis=0)
+    col = 0.6 * g.mean(axis=0)[1:] / 255.0 + detail / 12.0
+    win = max(1, int(len(col) * min(1.0, (h * 9 / 16) / w)))
+    sums = np.convolve(col, np.ones(win), mode="valid")
+    best = int(np.argmax(sums))
+    return round((best + win / 2) / len(col), 4)
+
+
 def _faces(path, w, h):
     """Pentru fiecare imagine eșantionată: (t, [(cx, aria, scor), ...]) cu cx în [0, 1] pe lățimea originală."""
     import cv2
@@ -79,20 +92,32 @@ def _faces(path, w, h):
             break
         img = np.frombuffer(buf, np.uint8).reshape(sh, SAMPLE_W, 3)
         _, faces = det.detect(img)
+        sal = _salient_cx(img, w, h)
         found = []
         if faces is not None:
             for f in faces:
                 x, y, fw, fh, score = float(f[0]), float(f[1]), float(f[2]), float(f[3]), float(f[-1])
                 found.append(((x + fw / 2) / SAMPLE_W, (fw * fh) / (SAMPLE_W * sh), score))
-        out.append((k / SAMPLE_FPS, found))
+        out.append((k / SAMPLE_FPS, found, sal))
         k += 1
     proc.wait()
     return out
 
 
+_locks, _locks_guard = {}, threading.Lock()
+
+
 def analyze(path):
-    """[{start, end, black, face_cx, face_area}], plus dimensiunea și durata video-ului."""
+    """[{start, end, black, face_cx, face_area}], plus dimensiunea și durata video-ului.
+    Randările paralele pe același videoclip așteaptă o singură analiză (lock per fișier)."""
     path = Path(path)
+    with _locks_guard:
+        lock = _locks.setdefault(str(path.resolve()), threading.Lock())
+    with lock:
+        return _analyze(path)
+
+
+def _analyze(path):
     cache = path.with_name(path.name + ".shots.json")
     if cache.exists():
         try:
@@ -118,11 +143,20 @@ def analyze(path):
         print(f"! detecția fețelor nu merge ({e}); decupez pe centru", file=sys.stderr)
         samples = []
 
+    d_samples = []
+    for t, fs, sal in samples:
+        if fs:
+            big = max(f[1] for f in fs)
+            main = [f for f in fs if f[1] >= 0.35 * big]
+            cx = sum(f[0] * f[1] for f in main) / sum(f[1] for f in main)
+            d_samples.append([round(t, 3), round(cx, 4), round(big, 5), sal])
+        else:
+            d_samples.append([round(t, 3), None, 0.0, sal])
     for s in shots:
         a, b = s["start"], s["end"]
         overlap = sum(max(0.0, min(b, y) - max(a, x)) for x, y in black)
         s["black"] = overlap > 0.5 * (b - a)
-        inside = [f for t, fs in samples if a + 0.1 <= t <= b - 0.1 for f in fs]
+        inside = [f for t, fs, _ in samples if a + 0.1 <= t <= b - 0.1 for f in fs]
         if inside:
             # fața principală: cea mai mare; centrul ponderat cu aria (fețele mari contează mai mult)
             big = max(f[1] for f in inside)
@@ -135,7 +169,8 @@ def analyze(path):
             s["face_cx"], s["face_area"], s["faces"] = None, 0.0, 0
         s["start"], s["end"] = round(a, 3), round(b, 3)
 
-    d = {"version": VERSION, "size": path.stat().st_size, "width": w, "height": h, "duration": dur, "shots": shots}
+    d = {"version": VERSION, "size": path.stat().st_size, "width": w, "height": h, "duration": dur, "shots": shots,
+         "samples": d_samples}
     try:
         cache.write_text(json.dumps(d))
     except OSError:
@@ -151,6 +186,22 @@ def crop_x(info, cx):
         return (w - cw) // 2, cw
     x = round(cx * w - cw / 2)
     return max(0, min(w - cw, x)), cw
+
+
+def focus_cx(info, a, b, shot=None):
+    """Centrul orizontal al decupajului pentru intervalul [a, b] folosit efectiv:
+    fața principală din interval; altfel zona cu lumină și detalii; altfel fața din tot cadrul."""
+    edge = min(0.3, (b - a) / 4)          # imaginile de lângă tăietură pot fi din cadrul vecin
+    smp = [x for x in info.get("samples", []) if a + edge <= x[0] <= b - edge] or \
+        [x for x in info.get("samples", []) if a <= x[0] <= b]
+    faces = [x for x in smp if x[1] is not None]
+    if faces and len(faces) >= max(1, 0.25 * len(smp)):   # fața trebuie să apară constant, nu o dată
+        wsum = sum(x[2] for x in faces)
+        return sum(x[1] * x[2] for x in faces) / wsum
+    sal = [x[3] for x in smp if x[3] is not None]
+    if sal:
+        return float(np.median(sal))
+    return shot.get("face_cx") if shot else None
 
 
 def shots_between(info, a, b):
