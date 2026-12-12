@@ -10,7 +10,7 @@ export type TrackRow = {
   pipeline: { text: string; color: string }; clips: string; approved: string; activity: string;
 };
 export type Hook = { segmentId?: string; label: string; range: string; score: string; lyric: string; bars: [number, number]; why: string };
-export type Concept = { id?: string; segmentId?: string; kind: string; title: string; desc: string; tags: string; overlay: string; tint: string };
+export type Concept = { id?: string; segmentId?: string; kind: string; title: string; desc: string; tags: string; overlay: string; tint: string; trend?: string | null };
 export type Workspace = {
   trackId: string; title: string; crumb: string; duration: string; bpm: number; linkExpires: string;
   steps: { name: string; meta: string; done: boolean }[];

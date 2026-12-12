@@ -114,6 +114,7 @@
 **Din plan**
 - [ ] Afișare `kind` (Refren / Drop / Strofă) și `reason` pe hook; hook-ul pe forma de undă
 - [x] QR spre pagina de aprobare (pentru jurat, la demo) *(B: la „Link de aprobare” apare și codul QR, generat local în browser — tokenul nu pleacă la vreun serviciu de QR; click pe cod / „QR mare” = ecran complet pentru proiector)*
+- [x] **B** — **panoul „Randează”** pe pagina piesei: un singur loc pentru alegeri, deschis din butonul mare, de pe concept și de pe trend: 1) ce randezi (toate / bifate / din trend) · 2) imagine (videoclip / + cadre AI / doar AI) · 3) aspect text (ca la ultima randare / implicit / personalizat) · 4) rezumat cu nr. clipuri, timp și cost estimat, cu plafonul AI arătat înainte. Plus „Re-randează (același aspect)” rapid. Setările „Imagine” / „Aspect text” de pe pagină au dispărut.
 - [x] **B** — stare **Lansat / Nelansat** reală (`tracks.released`): bifă „Piesa e deja lansată” la încărcare + pe pagina piesei pastila cu buton „Marchează lansată / nelansată” (doar proprietarul, cu confirmare); filtrele din lista de piese o folosesc deja
 - [ ] Eticheta AI și costul per clip afișate (scoase în `0310c37` — de decis dacă revin)
 - [x] Buffer: clipul aprobat intră în coada contului de test (TikTok `optibizhackstage` + YouTube Shorts `Optibiz`, unul sau ambele deodată), cu descriere / tag-uri / titlu YouTube opționale

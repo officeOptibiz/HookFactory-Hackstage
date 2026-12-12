@@ -129,7 +129,7 @@ export async function getTrackRows(): Promise<TrackRow[]> {
 
 /* ---------- Workspace ---------- */
 
-type ConceptRow = { id: string; segment_id: string; template: string; on_screen_text: string; description: string; hashtags: string[] };
+type ConceptRow = { id: string; segment_id: string; template: string; on_screen_text: string; description: string; hashtags: string[]; trend?: string | null };
 
 export type RenderState = "none" | "rendering" | "done";
 export type WorkspaceView = Workspace & {
@@ -144,7 +144,7 @@ export async function getWorkspace(trackId: string): Promise<WorkspaceView | nul
   const sb = await db();
   const [{ data: t, error }, { data: concepts }, { data: clips }, { data: auth }, { count: assetCount }] = await Promise.all([
     sb.from("tracks").select("id,title,status,released,analysis,owner_id,updated_at,trends,trends_at").eq("id", trackId).maybeSingle(),
-    sb.from("concepts").select("id,segment_id,template,on_screen_text,description,hashtags").eq("track_id", trackId).order("id"),
+    sb.from("concepts").select("id,segment_id,template,on_screen_text,description,hashtags,trend").eq("track_id", trackId).order("id"),
     sb.from("clips").select("status,storage_key,concept_id,updated_at,ai_phase").eq("track_id", trackId),
     sb.auth.getUser(),
     sb.from("assets").select("id", { count: "exact", head: true }).eq("track_id", trackId),
@@ -176,6 +176,7 @@ export async function getWorkspace(trackId: string): Promise<WorkspaceView | nul
     tags: (c.hashtags ?? []).join(" "),
     overlay: c.on_screen_text,
     tint: TINT[c.template] ?? "var(--accent)",
+    trend: c.trend ?? null,
   }));
   const top = segs[0];
   const analyzed = status === "ANALYZED";

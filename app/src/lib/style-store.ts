@@ -1,44 +1,34 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import type { ClipStyle } from "./style";
 
 /**
- * The look picked on a track page, shared by every "Randează" button of that page.
- * undefined = not touched: the server reuses each concept's last style.
+ * Opens the track page's "Randează" panel from any button (header, concept, trend card).
+ * The panel holds every choice (what, image, text look); nothing is stored between renders here:
+ * the server keeps each concept's last style for "Re-randează".
  */
-const picked = new Map<string, ClipStyle>();
-/** "Imagine": video = artist video / photos, mix = + AI shots, only = AI shots only. */
 export type ImageMode = "video" | "mix" | "only";
-const image = new Map<string, ImageMode>();
+export type RenderPreset =
+  | { kind: "all" }
+  | { kind: "concepts"; conceptIds: string[] }
+  | { kind: "trend"; match: number; title: string; idea: string; template: string };
+
+let current: RenderPreset | null = null;
 const subs = new Set<() => void>();
+const emit = () => subs.forEach((f) => f());
 
-export function setPickedStyle(trackId: string, style: ClipStyle) {
-  picked.set(trackId, style);
-  subs.forEach((f) => f());
+export function openRenderPanel(preset: RenderPreset) {
+  current = preset;
+  emit();
 }
-export function getPickedStyle(trackId: string): ClipStyle | undefined {
-  return picked.get(trackId);
+export function closeRenderPanel() {
+  current = null;
+  emit();
 }
-export function usePickedStyle(trackId: string): ClipStyle | undefined {
+export function useRenderPanel(): RenderPreset | null {
   return useSyncExternalStore(
     (f) => { subs.add(f); return () => subs.delete(f); },
-    () => picked.get(trackId),
-    () => undefined,
-  );
-}
-
-export function setImageMode(trackId: string, mode: ImageMode) {
-  image.set(trackId, mode);
-  subs.forEach((f) => f());
-}
-export function getImageMode(trackId: string): ImageMode {
-  return image.get(trackId) ?? "video";
-}
-export function useImageMode(trackId: string): ImageMode {
-  return useSyncExternalStore(
-    (f) => { subs.add(f); return () => subs.delete(f); },
-    () => image.get(trackId) ?? "video",
-    () => "video" as ImageMode,
+    () => current,
+    () => null,
   );
 }

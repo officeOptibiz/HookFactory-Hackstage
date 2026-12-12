@@ -2,7 +2,6 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { getImageMode, getPickedStyle } from "@/lib/style-store";
 
 /**
  * POST /api/tracks/:id/render for one concept (conceptId) or all of them.
@@ -22,8 +21,6 @@ export function RenderButton({
 
   async function go() {
     if (locked) return;
-    const img = getImageMode(trackId);
-    if (img !== "video" && !window.confirm(`${img === "mix" ? "Videoclip + cadre AI" : "Doar AI"}: generarea cadrelor durează câteva minute și costă (~0,10 $ / secundă de cadru). Continui?`)) return;
     if (state === "done" && !window.confirm(conceptId ? "Conceptul ăsta e deja randat. Randezi încă o versiune?" : "Piesa are deja clipuri randate. Randezi încă un set?")) return;
     setPhase("busy");
     setErr(null);
@@ -33,10 +30,6 @@ export function RenderButton({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...(conceptId ? { concept_ids: [conceptId] } : {}),
-          // look picked in "Aspect text" on this page; untouched = keep each concept's last style
-          ...(getPickedStyle(trackId) !== undefined ? { style: getPickedStyle(trackId) } : {}),
-          // "Imagine" picked on this page: video (default) / video + AI shots / AI only
-          ...(getImageMode(trackId) !== "video" ? { image: getImageMode(trackId) } : {}),
         }),
       });
       const data = await res.json().catch(() => null);

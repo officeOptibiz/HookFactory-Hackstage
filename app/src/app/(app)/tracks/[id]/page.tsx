@@ -8,8 +8,8 @@ import { getTrackClips, getWorkspace } from "@/lib/data";
 import { HookExplorer } from "./HookExplorer";
 import { AssetsPanel } from "./AssetsPanel";
 import { RenderButton } from "./RenderButton";
-import { StylePicker } from "./StylePicker";
-import { ImagePicker } from "./ImagePicker";
+import { RenderLauncher } from "./RenderLauncher";
+import { RenderPanel } from "./RenderPanel";
 import { TrendsPanel } from "./TrendsPanel";
 import { ReleaseToggle } from "./ReleaseToggle";
 import { TrackActions } from "./TrackActions";
@@ -41,13 +41,23 @@ export default async function WorkspacePage({ params }: Props) {
         <ShareLink trackId={ws.trackId} />
         {ws.owned ? <TrackActions trackId={ws.trackId} status={ws.status} rendering={ws.rendering > 0} /> : null}
         {ws.owned && ws.status === "ANALYZED" && ws.hooks.length && ws.concepts.length ? (
-          <RenderButton
-            trackId={ws.trackId}
-            label={`Randează ${Math.min(ws.concepts.length, 9)} clipuri`}
-            busyLabel={ws.aiGenerating ? `Se generează cadrele AI… (${ws.aiGenerating} ${ws.aiGenerating === 1 ? "clip" : "clipuri"}, câteva minute)` : `În randare · ${ws.rendering} rămase`}
-            state={ws.rendering > 0 ? "rendering" : ws.rendered > 0 ? "done" : "none"}
-            className="btn btn-primary"
-          />
+          <>
+            <RenderLauncher
+              preset={{ kind: "all" }}
+              label="Randează…"
+              busyLabel={ws.aiGenerating ? `Se generează cadrele AI… (${ws.aiGenerating} ${ws.aiGenerating === 1 ? "clip" : "clipuri"}, câteva minute)` : `În randare · ${ws.rendering} rămase`}
+              state={ws.rendering > 0 ? "rendering" : "none"}
+              className="btn btn-primary"
+            />
+            {ws.rendered > 0 && ws.rendering === 0 ? (
+              <RenderButton
+                trackId={ws.trackId}
+                label={`Re-randează ${Math.min(ws.concepts.filter((c) => !c.trend).length, 9)} (același aspect)`}
+                state="done"
+                className="btn"
+              />
+            ) : null}
+          </>
         ) : null}
       </PageHead>
       <div className="wrap" style={{ gap: 8, marginTop: -12 }}>
@@ -57,8 +67,6 @@ export default async function WorkspacePage({ params }: Props) {
         {ws.bpm ? <span className="pill">{ws.duration} · {ws.bpm} BPM</span> : null}
       </div>
 
-      {ws.owned && ws.status === "ANALYZED" && ws.concepts.length ? <ImagePicker trackId={ws.trackId} assetCount={ws.assetCount} /> : null}
-      {ws.owned && ws.status === "ANALYZED" && ws.concepts.length ? <StylePicker trackId={ws.trackId} /> : null}
 
       <section aria-label="Pipeline" className="grid-6">
         {ws.steps.map((s) => (
@@ -73,6 +81,15 @@ export default async function WorkspacePage({ params }: Props) {
       </section>
 
       <AutoRefresh active={busy} />
+      {ws.owned && ws.status === "ANALYZED" ? (
+        <RenderPanel
+          trackId={ws.trackId}
+          concepts={ws.concepts.filter((c): c is typeof c & { id: string } => Boolean(c.id)).map((c) => ({ id: c.id, segmentId: c.segmentId, kind: c.kind, title: c.title, overlay: c.overlay, trend: c.trend }))}
+          hooks={ws.hooks}
+          conceptState={ws.conceptState}
+          assetCount={ws.assetCount}
+        />
+      ) : null}
 
       {clips.length ? (
         <section className="card stack" style={{ padding: 24, gap: 16 }} aria-label="Clipuri randate">

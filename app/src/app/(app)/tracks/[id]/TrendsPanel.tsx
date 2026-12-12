@@ -1,8 +1,7 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { getImageMode, getPickedStyle } from "@/lib/style-store";
+import { openRenderPanel } from "@/lib/style-store";
 import { trendConceptId, type TrendMatch, type TrendsData } from "@/lib/trends";
 
 const TPL: Record<string, string> = { karaoke: "Karaoke", pov: "POV", beat_montage: "Montaj pe beat" };
@@ -20,13 +19,10 @@ export function TrendsPanel({ trackId, initial, at, hooks, conceptState, canRend
   hooks: { segmentId?: string; label: string; range: string }[];
   conceptState: Record<string, "none" | "rendering" | "done">; canRender: boolean;
 }) {
-  const router = useRouter();
   const [data, setData] = useState(initial);
   const [fetchedAt, setFetchedAt] = useState(at);
   const [busy, setBusy] = useState<"load" | "refresh" | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [renderBusy, setRenderBusy] = useState<number | null>(null);
-  const [renderErr, setRenderErr] = useState<{ i: number; msg: string } | null>(null);
 
   async function load(refresh: boolean) {
     if (busy) return;
@@ -46,35 +42,8 @@ export function TrendsPanel({ trackId, initial, at, hooks, conceptState, canRend
     }
   }
 
-  async function renderMatch(i: number, m: TrendMatch) {
-    if (renderBusy !== null) return;
-    const img = getImageMode(trackId);
-    if (img !== "video" && !window.confirm(`${img === "mix" ? "Videoclip + cadre AI" : "Doar AI"} din ideea trendului: câteva minute și cost (~0,10 $ / secundă de cadru). Continui?`)) return;
-    setRenderBusy(i);
-    setRenderErr(null);
-    try {
-      const r1 = await fetch(`/api/tracks/${trackId}/trends/concept`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ match: i }) });
-      const c = await r1.json().catch(() => null);
-      if (!r1.ok) throw new Error(c?.error || r1.statusText);
-      const style = getPickedStyle(trackId);
-      const r2 = await fetch(`/api/tracks/${trackId}/render`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          concept_ids: [c.concept_id],
-          idea: c.idea ?? m.idee,
-          ...(style !== undefined ? { style } : {}),
-          ...(img !== "video" ? { image: img } : {}),
-        }),
-      });
-      const r = await r2.json().catch(() => null);
-      if (!r2.ok) throw new Error(r?.error || r2.statusText);
-      router.refresh();
-    } catch (e) {
-      setRenderErr({ i, msg: e instanceof Error ? e.message : "Randarea nu a pornit" });
-    } finally {
-      setRenderBusy(null);
-    }
+  function renderMatch(i: number, m: TrendMatch) {
+    openRenderPanel({ kind: "trend", match: i, title: m.trend, idea: m.idee, template: m.concept?.template ?? m.template });
   }
 
   const hook = (id: string) => hooks.find((h) => h.segmentId === id);
@@ -115,7 +84,7 @@ export function TrendsPanel({ trackId, initial, at, hooks, conceptState, canRend
           {data.matches.map((m, i) => {
             const h = hook(m.segment_id);
             const state = conceptState[trendConceptId(m)] ?? "none";
-            const rendering = state === "rendering" || renderBusy === i;
+            const rendering = state === "rendering";
             return (
               <article key={`${m.trend}-${i}`} className="card-sm stack-sm" style={{ background: "var(--card)", border: "1px solid var(--line)", padding: 16, gap: 10 }}>
                 <div className="row-between" style={{ gap: 8, flexWrap: "nowrap" }}>
@@ -134,11 +103,10 @@ export function TrendsPanel({ trackId, initial, at, hooks, conceptState, canRend
                 <div className="c-muted" style={{ fontSize: 12, lineHeight: 1.5 }}><b>De ce:</b> {m.de_ce}</div>
                 {m.text_pe_ecran ? <div className="mono" style={{ fontSize: 12, padding: "6px 10px", borderRadius: 8, background: "var(--chip)" }}>„{m.text_pe_ecran}”</div> : null}
                 {canRender ? (
-                  <button type="button" className={`btn btn-sm${state === "done" ? "" : " btn-primary"}`} style={{ marginTop: "auto" }} disabled={rendering || renderBusy !== null} aria-busy={rendering} onClick={() => renderMatch(i, m)}>
-                    {rendering ? <><span className="spin" aria-hidden="true" />În randare…</> : state === "done" ? "Randează din nou din trend" : "Randează din trend"}
+                  <button type="button" className={`btn btn-sm${state === "done" ? "" : " btn-primary"}`} style={{ marginTop: "auto" }} disabled={rendering} aria-busy={rendering} onClick={() => renderMatch(i, m)}>
+                    {rendering ? <><span className="spin" aria-hidden="true" />În randare…</> : state === "done" ? "Randează din nou din trend…" : "Randează din trend…"}
                   </button>
                 ) : null}
-                {renderErr?.i === i ? <div role="alert" className="c-red" style={{ fontSize: 12 }}>{renderErr.msg}</div> : null}
               </article>
             );
           })}
@@ -159,7 +127,7 @@ export function TrendsPanel({ trackId, initial, at, hooks, conceptState, canRend
           </div>
         </div>
       ) : null}
-      {data ? <div className="c-muted" style={{ fontSize: 12 }}>Randarea din trend folosește alegerile „Imagine” și „Aspect text” de mai sus; sunetele altor artiști sunt doar idee de format, audio-ul rămâne piesa ta.</div> : null}
+      {data ? <div className="c-muted" style={{ fontSize: 12 }}>„Randează din trend” deschide panoul de randare (imagine, aspect text, cost); sunetele altor artiști sunt doar idee de format, audio-ul rămâne piesa ta.</div> : null}
     </section>
   );
 }

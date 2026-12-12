@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import type { Concept, Hook } from "@/lib/view";
-import { RenderButton } from "./RenderButton";
+import { RenderLauncher } from "./RenderLauncher";
 
 const BARS = 140;
 
@@ -98,7 +98,7 @@ export function HookExplorer({ hooks, concepts, signals, axis, trackId, canRende
                 <div className="c-muted" style={{ fontSize: 12 }}>{c.tags}</div>
                 {canRender && trackId && c.id ? (
                   <div className="row" style={{ marginTop: "auto", justifyContent: "flex-end" }}>
-                    <RenderButton trackId={trackId} conceptId={c.id} label="Randează" state={conceptState[c.id] ?? "none"} />
+                    <RenderLauncher preset={{ kind: "concepts", conceptIds: [c.id] }} label={conceptState[c.id] === "done" ? "Randează din nou…" : "Randează…"} state={conceptState[c.id] ?? "none"} />
                   </div>
                 ) : null}
               </div>
