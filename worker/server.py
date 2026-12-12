@@ -116,6 +116,8 @@ def health():
         "storage": storage.check(),
         "video_encoder": renderer.video_encoder(), "cpus": os.cpu_count(), "cpu_limit": renderer.cpu_limit(),
         "video_ai": __import__("veo").provider(),
+        "seedance": __import__("seedance").available(),
+        "twin": "heygen" if __import__("twin").available() else None,
         "trends": "apify" if os.getenv("APIFY_TOKEN") else "example",
     }}
 
@@ -229,8 +231,10 @@ def render_endpoint(req: RenderRequest):
 def make_ai_shots(track_id, concept, words, spec, work):
     """Prompturi (LLM) + cadre Veo (cache în bucket `ai/`). Întoarce ([{path, storage_key, prompt, ce_arata}], cost_usd)."""
     import veo
+    veo.use(spec.get("engine"))
     if not veo.available():
-        raise HTTPException(400, "cadre AI cerute, dar worker-ul nu are GEMINI_API_KEY")
+        raise HTTPException(400, f"cadre AI cerute, dar worker-ul nu are cheia pentru {veo.provider() or 'video AI'}"
+                                 " (GEMINI_API_KEY / FAL_KEY)")
     n = max(1, min(8, int(spec.get("n") or (6 if spec.get("mode") == "only" else 3))))
     plan = spec.get("plan")                     # propunerea (editată) de la /ai-plan → se generează exact ea
     try:
@@ -247,6 +251,7 @@ def make_ai_shots(track_id, concept, words, spec, work):
 def ai_plan_of(concept, words, spec):
     """Doar LLM-ul (cenți): ce a înțeles regizorul AI + cadrele / planul-secvență, fără să genereze video."""
     import veo
+    veo.use(spec.get("engine"))
     mode = spec.get("mode") or "mix"
     ws = words or []
     if mode == "secventa":
@@ -272,6 +277,8 @@ class AiShotsRequest(BaseModel):
     look_hint: Optional[str] = None
     quality: Optional[Literal["best", "fast", "lite"]] = None
     mode: Literal["mix", "only", "secventa"] = "mix"
+    # motorul video: omni (Gemini Omni Flash) | seedance (Seedance 2.5 prin fal.ai, FAL_KEY); implicit VIDEO_AI_PROVIDER
+    engine: Optional[Literal["omni", "seedance"]] = None
     # context pentru regizorul AI (recomandat): {"title", "artist", "versuri": <tot textul piesei>, "tempo_bpm",
     # "kind": "chorus"|..., "energy": 0–1}; și trendul ales: {"nume", "format", "idee"} (de la /trends)
     song: Optional[dict] = None
@@ -286,7 +293,8 @@ class AiShotsRequest(BaseModel):
 
 def _spec(req):
     return {"n": req.n, "idea": req.idea, "look_hint": req.look_hint, "quality": req.quality, "mode": req.mode,
-            "song": req.song, "trend": req.trend, "duration_s": req.duration_s, "plan": req.plan}
+            "song": req.song, "trend": req.trend, "duration_s": req.duration_s, "plan": req.plan,
+            "engine": req.engine}
 
 
 @app.post("/ai-plan", dependencies=[Depends(auth)])
@@ -294,8 +302,9 @@ def ai_plan_endpoint(req: AiShotsRequest):
     """Propunerea regizorului AI, FĂRĂ generare video (doar LLM, ~20–40 s, cenți): ce a înțeles din piesă, cadrele
     (sau planul-secvență), costul și timpul estimate. Utilizatorul o editează, apoi /ai-shots cu `plan`."""
     import veo
+    veo.use(req.engine)
     if not veo.available():
-        raise HTTPException(400, "worker-ul nu are GEMINI_API_KEY")
+        raise HTTPException(400, f"worker-ul nu are cheia pentru {veo.provider() or 'video AI'} (GEMINI_API_KEY / FAL_KEY)")
     try:
         return ai_plan_of(req.concept, [w.model_dump() for w in req.words], _spec(req))
     except RuntimeError as e:
@@ -334,7 +343,7 @@ def _save_job(job_id):
 
 def _job_worker(job_id, req):
     try:
-        res = _run_ai_shots(req)
+        res = req() if callable(req) else _run_ai_shots(req)
         JOBS[job_id].update(status="done", result=res)
     except HTTPException as e:
         JOBS[job_id].update(status="failed", error=str(e.detail))
@@ -352,8 +361,9 @@ def ai_shots_endpoint(req: AiShotsRequest):
     if not req.background:
         return _run_ai_shots(req)
     import veo
+    veo.use(req.engine)
     if not veo.available():
-        raise HTTPException(400, "worker-ul nu are GEMINI_API_KEY")
+        raise HTTPException(400, f"worker-ul nu are cheia pentru {veo.provider() or 'video AI'} (GEMINI_API_KEY / FAL_KEY)")
     key = hashlib.sha256(req.model_dump_json(exclude={"background"}).encode()).hexdigest()[:20]
     with _JOBS_LOCK:
         for jid, j in JOBS.items():         # aceeași cerere, încă în lucru sau reușită în ultima oră → același job
@@ -367,11 +377,12 @@ def ai_shots_endpoint(req: AiShotsRequest):
     return {"job_id": job_id, "status": "running", "reused": False}
 
 
+@app.get("/jobs/{job_id}", dependencies=[Depends(auth)])
 @app.get("/ai-shots/jobs/{job_id}", dependencies=[Depends(auth)])
 def ai_job_endpoint(job_id: str):
     """{status: running|done|failed, result (ca la /ai-shots), error, elapsed_s}. Interoghează la ~10 s."""
     j = JOBS.get(job_id)
-    if j is None and job_id.startswith("aij_") and job_id[4:].isalnum():
+    if j is None and job_id[:4] in ("aij_", "twj_") and job_id[4:].isalnum():
         try:                                       # după un redeploy: din copia din bucket
             TMP.mkdir(exist_ok=True)
             f = TMP / f"job_{job_id}.json"
@@ -384,6 +395,77 @@ def ai_job_endpoint(job_id: str):
         raise HTTPException(404, "job necunoscut (worker repornit în timpul generării?) — trimite din nou /ai-shots")
     end = j.get("finished_at") or time.time()
     return {**{k: v for k, v in j.items() if k != "key"}, "elapsed_s": int(end - j["started_at"])}
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# AI Twin (HeyGen): artistul vorbește la cameră — teaser 9:16. Doar cu acordul artistului.
+
+class TeaserRequest(BaseModel):
+    track_id: str
+    song: Optional[dict] = None          # ca la /ai-shots: {"title", "artist", "versuri", "tempo_bpm", "kind"}
+    concept: Optional[dict] = None
+    idea: Optional[str] = None
+    release: Optional[str] = None        # ex. „vineri, 19 decembrie” / „acum pe toate platformele”
+    lang: Literal["ro", "en", "es"] = "ro"
+
+
+@app.post("/teaser-script", dependencies=[Depends(auth)])
+def teaser_script_endpoint(req: TeaserRequest):
+    """Scriptul pentru AI Twin (doar LLM, cenți) → {titlu_intern, script, de_ce, limba, secunde_estimate}.
+    Se arată și se editează înainte de /twin."""
+    import twin
+    try:
+        return twin.teaser_script(req.song, req.concept, req.lang, req.idea, req.release)
+    except RuntimeError as e:
+        raise HTTPException(502, f"scriptul a eșuat: {e}") from None
+
+
+class TwinRequest(BaseModel):
+    track_id: str
+    image_url: str                       # poza artistului (față, frontal, bine luminată), URL semnat
+    script: str = Field(min_length=5, max_length=900)
+    voice_sample_url: Optional[str] = None   # mostră de voce ~1 min (mp3/wav) → clonare instant (cache)
+    voice_id: Optional[str] = None           # sau o voce HeyGen existentă
+    lang: Literal["ro", "en", "es"] = "ro"
+    artist: str = "artist"
+    consent: bool = False                # confirmarea că artistul și-a dat acordul (obligatoriu)
+
+
+@app.post("/twin", dependencies=[Depends(auth)])
+def twin_endpoint(req: TwinRequest):
+    """Pornește generarea AI Twin ca job (2–10 min) → {job_id}; rezultatul la GET /jobs/{job_id}:
+    {storage_key: twin/<track>/<hash>.mp4, voice_id, cached}. Aceeași cerere = același job / același fișier."""
+    import twin
+    if not req.consent:
+        raise HTTPException(400, "AI Twin cere acordul artistului (consent: true)")
+    if not twin.available():
+        raise HTTPException(400, "worker-ul nu are HEYGEN_API_KEY")
+    key = hashlib.sha256(req.model_dump_json(exclude={"image_url", "voice_sample_url"}).encode() +
+                         req.image_url.split("?")[0].encode() +
+                         (req.voice_sample_url or "").split("?")[0].encode()).hexdigest()[:20]
+
+    def run():
+        TMP.mkdir(exist_ok=True)
+        work = Path(tempfile.mkdtemp(prefix="twin_", dir=TMP))
+        try:
+            t0 = time.perf_counter()
+            res = twin.twin(req.track_id, req.image_url, req.script, storage, req.voice_id,
+                            req.voice_sample_url, req.lang, req.artist, work)
+            print(f"twin {req.track_id}: {res['storage_key']} ({int(time.perf_counter() - t0)} s)", flush=True)
+            return {**res, "ai_generated": True, "provider": "heygen"}
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+
+    with _JOBS_LOCK:
+        for jid, j in JOBS.items():
+            if j["key"] == key and (j["status"] == "running" or
+                                    (j["status"] == "done" and time.time() - j["finished_at"] < 3600)):
+                return {"job_id": jid, "status": j["status"], "reused": True}
+        job_id = "twj_" + uuid.uuid4().hex[:12]
+        JOBS[job_id] = {"job_id": job_id, "key": key, "status": "running", "mode": "twin",
+                        "track_id": req.track_id, "started_at": time.time()}
+    threading.Thread(target=_job_worker, args=(job_id, run), daemon=True).start()
+    return {"job_id": job_id, "status": "running", "reused": False}
 
 
 class ReviseRequest(RenderRequest):
