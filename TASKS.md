@@ -87,7 +87,7 @@
 - [ ] QR spre pagina de aprobare (pentru jurat, la demo)
 - [ ] Eticheta AI și costul per clip afișate (scoase în `0310c37` — de decis dacă revin)
 - [x] Buffer: clipul aprobat intră în coada contului de test (TikTok `optibizhackstage` + YouTube Shorts `Optibiz`, unul sau ambele deodată), cu descriere / tag-uri / titlu YouTube opționale
-- [ ] Pagina de detectare a scurgerilor (urci fișierul → afli destinatarul) — macheta e în `/leaks` cu date exemplu; se leagă când A are `POST /detect`
+- [x] **Pagina de scurgeri legată (B)**: `/leaks` creează preview-uri mp3 cu watermark per destinatar (worker `/watermark` → `add_watermark` în DB → link 24 h) și detectează din fișierul găsit (worker `/detect` cu toate watermark-urile ca candidați → destinatarul). Fără date exemplu.
 - [ ] (dacă decidem) Afișare trenduri pe hook
 - [ ] (dacă decidem) Workflow n8n → HeyGen pentru AI Twin; export în `/n8n`
 - [ ] Pitch: 4 slide-uri + demo 60 s / 4 min, răspunsuri pentru întrebări (drepturi, cost, scalare, om vs. AI)
