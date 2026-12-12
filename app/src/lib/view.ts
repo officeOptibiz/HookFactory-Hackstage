@@ -25,8 +25,8 @@ export type ClipTile = {
 
 export type ReviewState = "pending" | "approved" | "rejected";
 export type ReviewItem = {
-  clipId: string; title: string; hook: string; range: string; kind: string; thumb: string; wm: string;
-  overlay: string; desc: string; tags: string; state: ReviewState; video?: string;
+  clipId: string; trackId: string; track: string; title: string; hook: string; range: string; kind: string; thumb: string; wm: string;
+  overlay: string; desc: string; tags: string; duration: string; state: ReviewState; video?: string;
 };
 export type JournalKind = "approval" | "link" | "security" | "system";
 export type JournalRow = { time: string; who: string; role: string; action: string; tone: string; kind: JournalKind; target: string; link: string; device: string };

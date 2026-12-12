@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Logo, PlayIcon } from "@/components/Icon";
+import { Logo } from "@/components/Icon";
 import { ClipVideo } from "@/components/ClipVideo";
 import { sendDecision } from "@/lib/client-api";
 import type { MobileReview, ReviewState } from "@/lib/view";
@@ -39,20 +39,12 @@ export function MobileApprove({ token, review }: { token: string; review: Mobile
         <h1 className="display" style={{ margin: "4px 0 0", fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>{review.title}</h1>
       </div>
 
-      <div className="phone" style={{ background: "#15131F", border: "1px solid var(--line-2)", borderRadius: 16, aspectRatio: "auto", height: "min(52vh, 440px)", minHeight: 340 }}>
+      {/* Exact 9:16 frame: as tall as the screen allows, width follows, so nothing is cropped. */}
+      <div className="phone mobile-clip">
         <div style={{ position: "absolute", inset: 0, background: "radial-gradient(120% 70% at 30% 20%, #2B2350 0%, #15131F 55%, #0B0B10 100%)" }} />
+        {review.overlay ? <div className="phone-text" style={{ fontSize: 24 }}>{review.overlay}</div> : null}
         <ClipVideo src={review.video} />
-        <div style={{ position: "absolute", left: -40, top: 60, width: 220, height: 220, borderRadius: "50%", border: "1px solid #3B3270" }} />
-        <div style={{ position: "absolute", right: -60, top: 150, width: 260, height: 260, borderRadius: "50%", border: "1px solid #2F2860" }} />
-        <div className="phone-tag" style={{ fontSize: 10, color: "#B9B3E0" }}>9:16 · {review.duration} · watermark {review.wm}</div>
-        <div className="phone-text" style={{ fontSize: 28 }}>
-          {review.overlay ? <span style={{ whiteSpace: "pre-line" }}>{review.overlay}</span> : <><span>Ține-mă </span><span className="c-accent">aproape</span><br /><span style={{ color: "#6E6A86" }}>până se aprind luminile</span></>}
-        </div>
-        <div className="player">
-          <button type="button" className="play" aria-label="Redă clipul"><PlayIcon /></button>
-          <div className="progress"><span /></div>
-          <span className="mono" style={{ fontSize: 11, color: "var(--fg-2)" }}>0:06</span>
-        </div>
+        <div className="phone-tag" style={{ fontSize: 10, color: "#B9B3E0", zIndex: 4 }}>9:16 · {review.duration} · watermark {review.wm}</div>
       </div>
 
       <div className="wrap" style={{ gap: 6 }}>

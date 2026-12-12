@@ -57,9 +57,9 @@
 ## B — de făcut
 
 **Probleme găsite la testul de azi** (de la A)
-- [ ] Pagina de aprobare pe telefon: clipul 9:16 e afișat într-o casetă aproape pătrată → se vede doar mijlocul (textul de sus și versurile pot ieși din cadru). Caseta ar trebui să fie 9:16.
-- [ ] „Aprobări”: butonul „Link de aprobare pentru jurat” face linkul pentru piesa primului clip din coadă (coada amestecă piesele). Probabil rezolvat odată cu scoaterea demo-ului — de verificat.
-- [ ] De confirmat că migrarea `remove_demo` a șters și clipurile demo `clp_demo01–03` (nu au fișier video).
+- [x] Pagina de aprobare pe telefon: clipul 9:16 e afișat într-o casetă aproape pătrată → se vede doar mijlocul (textul de sus și versurile pot ieși din cadru). Caseta ar trebui să fie 9:16.
+- [x] „Aprobări”: butonul „Link de aprobare pentru jurat” face linkul pentru piesa primului clip din coadă (coada amestecă piesele). Probabil rezolvat odată cu scoaterea demo-ului — de verificat.
+- [x] De confirmat că migrarea `remove_demo` a șters și clipurile demo `clp_demo01–03` (nu au fișier video).
 
 **Din plan**
 - [ ] Afișare `kind` (Refren / Drop / Strofă) și `reason` pe hook; hook-ul pe forma de undă
