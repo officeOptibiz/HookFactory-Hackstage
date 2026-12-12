@@ -82,6 +82,10 @@
 - [x] **A**: clipurile de demo pre-generate + kitul de test pentru scurgeri, în bucket (lista în `worker/README.md` → „Materiale de demo”). README-ul principal: lista completă de tool-uri AI, librării, licențe.
 - [ ] **B**: pentru pasul 8 din demo, rândurile din `watermarks` pentru cele 3 preview-uri de test (valorile sunt în `worker/README.md`), ca pagina Scurgeri să arate destinatarul.
 
+- [x] **A**: `POST /trends` — trenduri TikTok (Apify) + potrivire AI pe hook-uri, cu concept gata de randat. Detalii în `worker/README.md`.
+- [ ] **Răzvan**: cont Apify (gratuit, ~5 $ credit/lună) → `APIFY_TOKEN` în `.env` și pe Railway (serviciul `worker`). Fără el merge pe exemplu.
+- [ ] **B**: secțiune „Trenduri” în workspace-ul piesei: carduri cu trendul, de ce se potrivește, ideea + buton „Randează din trend” (`/render` cu `match.concept`); eticheta „exemplu” dacă `source == "example"`. Eventual `APIFY_TOKEN` în `.env.example` (de anunțat).
+
 **Din plan**
 - [ ] Afișare `kind` (Refren / Drop / Strofă) și `reason` pe hook; hook-ul pe forma de undă
 - [ ] QR spre pagina de aprobare (pentru jurat, la demo)

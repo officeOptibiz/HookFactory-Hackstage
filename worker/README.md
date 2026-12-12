@@ -217,3 +217,34 @@ spre `storage_key`. Opțional se pot trimite `message_bits` / `watermark_id` pro
 | `demo/din-trecut/fisier_scurs_test.m4a` | 15 s din preview-ul `studio-mix`, re-encodat AAC → `/detect` trebuie să arate **studio-mix** (verificat: încredere 0.96) |
 
 Copii locale (negitate): `worker/out/demo/` (+ `leak_kit.json` cu maparea).
+
+## Trenduri TikTok: `POST /trends`
+
+Trendurile actuale din regiune (hashtag-uri + sunete) → AI-ul alege ce se potrivește cu hook-urile piesei și dă, pentru fiecare,
+ideea de clip și un **concept gata de trimis la `/render`**.
+
+- **Sursa:** Apify, actorul `eunit/tiktok-trends-scraper` (date publice din TikTok Creative Center, 47 de țări, inclusiv `RO`), cache 12 h.
+  Varianta oficială (TikTok Research / Commercial Content API) cere aprobare de câteva săptămâni; pentru demo folosim furnizorul terț.
+- **Fără `APIFY_TOKEN`:** set de exemplu (formate + hashtag-uri generice, fără cifre), marcat `"source": "example"` → aplicația afișează „exemplu”.
+- AI-ul (`gpt-5.4-mini`) poate alege doar trenduri din listă (verificat) și doar hook-uri existente; sunetele altor artiști sunt doar idee de format, audio-ul rămâne piesa noastră.
+
+**Cerere**
+```json
+{ "region": "RO", "period": 7, "title": "Din trecut", "artist": "The Motans",
+  "segments": [ { "id": "seg_1", "start_s": 24.2, "end_s": 44.4, "label": "chorus", "words": [ ... ] } ],
+  "n": 5, "refresh": false }
+```
+Fără `segments` → doar lista de trenduri. `period`: 7 | 30 | 120 zile.
+
+**Răspuns**
+```json
+{ "source": "apify:eunit/tiktok-trends-scraper" | "example", "region": "RO", "period": 7, "fetched_at": "...", "note": null,
+  "trends": [ { "type": "hashtag|sound", "name": "...", "author": null, "rank": 1, "rank_diff": 2, "is_new": false,
+                "videos": 14870, "views": 89312400, "url": "https://www.tiktok.com/tag/..." } ],
+  "matches": [ { "trend": "nostalgia", "tip": "hashtag", "segment_id": "seg_3", "scor": 95,
+                 "de_ce": "...", "idee": "...", "text_pe_ecran": "...", "template": "pov",
+                 "hashtags": ["nostalgia", "muzicaromaneasca"], "url": "...", "rank": 4,
+                 "concept": { "id": "con_tr_1", "segment_id": "seg_3", "template": "pov", "on_screen_text": "...",
+                              "description": "...", "hashtags": [ ... ], "trend": "nostalgia" } } ] }
+```
+„Randează din trend” = `POST /render` cu `match.concept` și segmentul lui.
