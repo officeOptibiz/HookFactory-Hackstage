@@ -111,7 +111,7 @@ def health():
         "llm": llm_provider(),
         "storage": storage.check(),
         "video_encoder": renderer.video_encoder(), "cpus": os.cpu_count(), "cpu_limit": renderer.cpu_limit(),
-        "veo": bool(os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")),
+        "video_ai": __import__("veo").provider(),
         "trends": "apify" if os.getenv("APIFY_TOKEN") else "example",
     }}
 

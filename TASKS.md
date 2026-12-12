@@ -33,6 +33,10 @@
 - [ ] **Răzvan:** cheie Gemini API (Google AI Studio, cu facturare) → `GEMINI_API_KEY` în `.env` + Railway (worker).
 - [ ] **B:** la randare, comutator „Cadre AI (Veo)” → `/render` cu `ai_visuals: {n: 3, idea}` (idea = ideea trendului, dacă vine din Trenduri); pe clip: eticheta AI (`ai_generated_background`) + costul; clipurile cu AI nu intră automat în Buffer.
 
+**Lock-in (Răzvan, 17:50):** provocarea aleasă = **Jackpot – „Automated content for artists”** (sau Content & Production, dacă formularul nu are Jackpot). Descrierea trimisă promite publicare pe **TikTok, Instagram și YouTube Shorts**.
+- [ ] **Mihnea:** canal **Instagram** în Buffer (pe lângă TikTok și YouTube Shorts), testat cu un clip aprobat.
+- Regulament: predare până duminică **10:00** (prototip + repo + video); jurizare Impact 30 / Funcționalitate 25 / Originalitate 20 / Aplicabilitate 15 / Prezentare 10; conținutul AI etichetat + lista tool-urilor AI la predare (art. 5.2, 9.2).
+
 **De decis acum** (5 min, la sincronizare): AI Twin (HeyGen) — da / nu · template „fragment din videoclip” — da / nu · Veo după draft — da / nu.
 
 ## Decizii de luat acum (A + B)
