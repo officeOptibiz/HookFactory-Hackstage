@@ -251,7 +251,8 @@ def shot_prompts(concept, words=None, idea=None, n=3, look_hint=None, only=False
     d = chat_json(SHOTS_SYSTEM, user, SHOTS_SCHEMA, name="cadre_ai", check=check, model=CREATIVE_MODEL, retries=3)
     print("regizor AI:", json.dumps(d["intelegere"], ensure_ascii=False), flush=True)
     return [{"prompt": f"{c['prompt'].strip()} Color palette: {d['paleta']}. {STYLE}",
-             "ce_arata": f"{c['ce_arata']} ({c['tip_plan']}, {c['loc']})", "vers": c["vers"]}
+             "ce_arata": f"{c['ce_arata']} ({c['tip_plan']}, {c['loc']})", "vers": c["vers"],
+             "intelegere": d["intelegere"]}
             for c in d["cadre"]]
 
 
@@ -426,7 +427,7 @@ def sequence_prompt(concept, words, dur, idea=None, look_hint=None, song=None, t
     print("regizor AI:", json.dumps(d["intelegere"], ensure_ascii=False), flush=True)
     tail = f" Color palette: {d['paleta']}. {STYLE} One continuous take, no cuts."
     return {"inceput": d["inceput"].strip() + tail, "continuare": d["continuare"].strip() + tail,
-            "secunde": [first, ext], "ce_arata": d["ce_arata"]}
+            "secunde": [first, ext], "ce_arata": d["ce_arata"], "intelegere": d["intelegere"]}
 
 
 def omni_sequence(seq, out):
@@ -488,3 +489,12 @@ def sequence_shot(seq, work_dir, storage=None, track_id="misc"):
     cost = round(sum(seq["secunde"]) * usd_per_s(OMNI_MODEL), 2)
     print(f"plan-secvență gata în {info['elapsed_s']}s ({info['seconds']:.1f}s video, {info['mod_continuare']}), ~{cost} $", flush=True)
     return [{"path": path, "storage_key": key, "ce_arata": seq["ce_arata"], "cached": False}], cost
+
+
+def estimate(mode, n=3, seconds=None):
+    """Cost și timp estimate, înainte de generare (pentru ecranul „Propunere AI”)."""
+    rate = usd_per_s(OMNI_MODEL if provider() == "omni" else model())
+    if mode == "secventa":
+        sec = sum(seconds or [12, 9])
+        return {"cost_estimat_usd": round(sec * rate, 2), "minute_estimate": [6, 10]}
+    return {"cost_estimat_usd": round(n * SECONDS * rate, 2), "minute_estimate": [round(n * 1.2), round(n * 2.3)]}

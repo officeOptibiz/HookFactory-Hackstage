@@ -123,6 +123,24 @@
 - [ ] (dacă decidem) Workflow n8n → HeyGen pentru AI Twin; export în `/n8n`
 - [ ] Pitch: 4 slide-uri + demo 60 s / 4 min, răspunsuri pentru întrebări (drepturi, cost, scalare, om vs. AI)
 
+## 🔴 Mihnea — cadre AI: de făcut ACUM (gata în worker, 12 dec. ~19:45)
+
+**De ce a eșuat randarea „Doar AI” pe `trk_1a1203da`:** worker-ul a generat toate cele 6 cadre (340 s, ~3,70 $, sunt în bucket), dar **Railway taie cererile HTTP care durează peste ~5 min** → aplicația a primit 502 fără corp → „worker /ai-shots 502: fără cadre”. Orice generare de peste ~5 min (6 cadre, plan-secvență) va eșua la fel cât timp aplicația așteaptă pe aceeași conexiune.
+
+1. [ ] **Job în fundal în loc de cerere lungă** (`app/src/app/api/tracks/[id]/render/route.ts`, la `fetch(`${worker}/ai-shots`)`):
+   - trimite același corp + `"background": true` → răspunde imediat `{job_id, status: "running"}`;
+   - apoi `GET /ai-shots/jobs/{job_id}` la ~10 s până la `status: "done"` (→ `result` = exact ce întorcea `/ai-shots` înainte: `{cost_usd, shots: [{storage_key, ce_arata}]}`) sau `"failed"` (→ `error`);
+   - limită totală ~20 min; `404` = worker repornit în timpul generării → trimite din nou `/ai-shots` (aceeași cerere repetată primește același job, fără cost dublu, cât timp rulează sau în ultima oră).
+2. [ ] **A treia opțiune de imagine: „Plan-secvență AI”** (`mode: "secventa"`) — **asta voia Răzvan**: un singur cadru continuu pe tot hook-ul, fără tăieturi (~21 s, ~2,20 $, 6–10 min). În `ImagePicker.tsx` / `style-store.ts` / `AI_SHOTS` (`secventa: 1`), în `start_render` (`p_ai_mode`) și în `ClipGrid` (eticheta „AI · secvență”). La `/ai-shots` trimite `mode: "secventa"` + `duration_s` (= `end_s − start_s` al hook-ului); la `/render`: `ai_shot_urls: [url-ul singurului cadru]`, `ai_mode: "secventa"`. Exemplu: `worker/out/secventa_pov.mp4`. Recomandat ca opțiune implicită pentru „AI”.
+3. [ ] **Context pentru regizorul AI (LLM)** — la `/ai-shots` (și `/ai-plan`) trimite și:
+   - `song`: `{"title", "artist", "versuri": <toate versurile din analysis.words, unite>, "tempo_bpm": analysis.tempo_bpm, "kind": seg.kind, "energy": seg.features.energy}`;
+   - `trend` (când randezi din secțiunea Trenduri): `{"nume", "format", "idee"}` din match-ul ales.
+   Cu ele, AI-ul înțelege întâi piesa (poveste, stare, ritm vizual), apoi scrie cadrele: câte unul pe vers, cu treceri fără salturi.
+4. [ ] **Propunerea AI înainte de cost** — `POST /ai-plan` (același corp ca `/ai-shots`, fără `background`; ~20–40 s, cenți) → `{mode, intelegere: {poveste_piesa, stare, ritm_vizual}, cadre: [{vers, ce_arata, prompt}] | secventa: {inceput, continuare, secunde, ce_arata}, cost_estimat_usd, minute_estimate: [min, max]}`. Ecran „Propunere AI”: arată ce a înțeles + cadrele (editabile: `prompt` / `ce_arata`, șterge / reordonează) + costul → buton „Generează (≈ X $)” → `/ai-shots` cu `"plan": {"cadre": [...]}` sau `{"secventa": {...}}` + `"background": true` → se generează EXACT propunerea editată.
+5. [ ] **Recuperare `trk_1a1203da`:** cele 6 cadre deja plătite sunt în bucket (`ai/trk_1a1203da/`); Răzvan / A poate randa clipul din ele dacă e nevoie.
+
+Notă: `/render` cu `ai_visuals` (generare + randare într-un singur apel) are aceeași problemă de 5 min → folosiți doar fluxul în 2 pași (`/ai-shots` job → `/render` cu `ai_shot_urls`).
+
 ## Control mai mare înainte de randare (cerut de Răzvan, 12 dec.)
 
 Principiu: utilizatorul vede și modifică totul **înainte** să consume credite (cadre AI) sau timp de randare.

@@ -260,6 +260,12 @@ ca să pară din același clip). Clipul primește eticheta „Conținut generat 
 
 **Furnizor (automat):** **Veo** prin Google Cloud dacă e setat `VERTEX_API_KEY` (cheie API din Google Cloud → Credentials, legată de contul de serviciu; merge și când politica organizației interzice cheile JSON) sau `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION` (`us-central1`) și `GOOGLE_CREDENTIALS_JSON` (cheia JSON a unui cont de serviciu cu rolul „Agent Platform User” / `roles/aiplatform.user`) — Veo nu mai merge cu cheia din AI Studio; altfel **Gemini Omni Flash** cu `GEMINI_API_KEY` (testat: 6 s 1080×1920, ~1–2 min / cadru, ~0,10 $/s; cererile simultane sunt refuzate, deci se generează pe rând, cu reîncercări). `VIDEO_AI_PROVIDER=veo|omni` forțează unul. `/health` → `"video_ai": "veo" | "omni" | null`.
 
+**Fluxul recomandat (Railway taie cererile HTTP de peste ~5 min):**
+1. `POST /ai-plan` → propunerea (doar LLM, ~30 s): `intelegere`, `cadre` sau `secventa`, `cost_estimat_usd`, `minute_estimate`.
+2. `POST /ai-shots` cu `"plan": <propunerea editată>` și `"background": true` → `202 {job_id}`; cererea identică repetată → același job.
+3. `GET /ai-shots/jobs/{job_id}` la ~10 s → `running` | `done` (`result` = `{cost_usd, shots}`) | `failed` (`error`). Starea e salvată și în bucket (`ai/jobs/`), deci supraviețuiește unui redeploy după terminare.
+4. `/render` cu `ai_shot_urls` + `ai_mode`.
+
 **Trei moduri** (`ai_visuals.mode`): `"mix"` (cadre AI printre materialele voastre), `"only"` (6 cadre, câte unul pe vers, fără repetiții), `"secventa"` (**plan-secvență**: un singur cadru continuu pe tot hook-ul, fără tăieturi — Omni generează ≤15 s + o continuare prin `previous_interaction_id`; testat: 12 s + 9 s → clip complet de 21 s în ~8 min, ~2,20 $).
 
 **Context pentru regizorul AI** (recomandat, în `ai_visuals` sau `/ai-shots`): `"song": {"title", "artist", "versuri": <tot textul>, "tempo_bpm", "kind", "energy"}` și `"trend": {"nume", "format", "idee"}` (de la `/trends`). AI-ul scrie întâi ce a înțeles (poveste, stare, ritm vizual — apare în log), apoi cadrele, cu treceri fără salturi (match cut între cadre).
