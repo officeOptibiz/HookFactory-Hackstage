@@ -150,6 +150,16 @@ def _budget(n):
 SHOTS_SYSTEM = """Ești regizorul unui videoclip vertical (TikTok / Reels) pentru o piesă. Gândește ca un director de imagine
 premiat, nu ca un generator de stock footage. Scrii câte un prompt în ENGLEZĂ pentru un generator video, pentru fiecare cadru.
 
+ÎNTÂI înțelege piesa (câmpul `intelegere`): din versurile întregi (`piesa.versuri`), tempo, tipul momentului (refren /
+strofă / drop) și energie, scrie povestea piesei în 1–2 propoziții, starea emoțională și ritmul vizual potrivit
+(tempo lent → mișcări lente, plutitoare; tempo rapid / energie mare → mișcări rapide, schimbări de lumină pe beat).
+Dacă primești un `trend`, structura vizuală urmează formatul trendului (ex. „before / after” → contrast clar între prima și a
+doua jumătate; POV → camera e privirea personajului). Totul trebuie să se lege de povestea piesei, nu doar de câteva cuvinte.
+
+TRECERI FĂRĂ SALTURI: cadrele se succed ca un singur videoclip. Fiecare cadru se TERMINĂ într-o compoziție, o culoare sau o
+mișcare din care următorul POATE CONTINUA (match cut: aceeași formă, aceeași direcție de mișcare, aceeași sursă de lumină,
+sau camera intră într-un obiect și iese în locul următor). Scrie în `legatura` cum se leagă de cadrul următor.
+
 Fiecare cadru ilustrează VERSUL cântat exact în momentul lui (îl primești în `momente`), ca METAFORĂ VIZUALĂ concretă și
 surprinzătoare — nu ilustrare literală, nu clișeu (evită: om singur în ploaie pe stradă noaptea, fereastră cu picături,
 mers pe jos văzut din spate — cel mult o dată în tot clipul).
@@ -171,16 +181,21 @@ Câmpurile `vers`, `metafora`, `loc`, `ce_arata` sunt în ROMÂNĂ (le vede echi
 
 _TIP = ["cadru larg", "detaliu", "macro", "interior", "natura", "obiect", "lumina abstracta", "aerian"]
 SHOTS_SCHEMA = {
-    "type": "object", "additionalProperties": False, "required": ["paleta", "cadre"],
+    "type": "object", "additionalProperties": False, "required": ["intelegere", "paleta", "cadre"],
     "properties": {
+        "intelegere": {"type": "object", "additionalProperties": False,
+                       "required": ["poveste_piesa", "stare", "ritm_vizual"],
+                       "properties": {"poveste_piesa": {"type": "string"}, "stare": {"type": "string"},
+                                      "ritm_vizual": {"type": "string"}}},
         "paleta": {"type": "string"},
         "cadre": {"type": "array", "items": {
             "type": "object", "additionalProperties": False,
-            "required": ["vers", "metafora", "tip_plan", "loc", "miscare_camera", "prompt", "ce_arata"],
+            "required": ["vers", "metafora", "tip_plan", "loc", "miscare_camera", "legatura", "prompt", "ce_arata"],
             "properties": {
                 "vers": {"type": "string"}, "metafora": {"type": "string"},
                 "tip_plan": {"type": "string", "enum": _TIP}, "loc": {"type": "string"},
-                "miscare_camera": {"type": "string"}, "prompt": {"type": "string"}, "ce_arata": {"type": "string"},
+                "miscare_camera": {"type": "string"}, "legatura": {"type": "string"},
+                "prompt": {"type": "string"}, "ce_arata": {"type": "string"},
             }}},
     },
 }
@@ -200,13 +215,15 @@ def _moments(words, n):
     return out
 
 
-def shot_prompts(concept, words=None, idea=None, n=3, look_hint=None, only=False):
+def shot_prompts(concept, words=None, idea=None, n=3, look_hint=None, only=False, song=None, trend=None):
     """Prompturile (engleză) pentru n cadre, câte unul pe moment din versuri, cu varietate verificată."""
     from llm import chat_json
     moments = _moments(words or [], n)
     user = json.dumps({
         "concept": {k: concept.get(k) for k in ("template", "on_screen_text", "description")},
         "idee_trend": idea,
+        "trend": trend,          # ex. {"nume": ..., "format": ..., "idee": ...} de la /trends
+        "piesa": {k: v for k, v in (song or {}).items() if v not in (None, "", [])} or None,
         "momente": [{"cadru": k + 1, "vers_cantat": m} for k, m in enumerate(moments)],
         "aspect_videoclip": look_hint or "cinematic, cald, melancolic, lumină de apus și albastru de noapte",
         "numar_cadre": n,
@@ -232,6 +249,7 @@ def shot_prompts(concept, words=None, idea=None, n=3, look_hint=None, only=False
             return "Prea multe clișee (stradă udă / mers din spate): cel mult un cadru de acest fel."
         return None
     d = chat_json(SHOTS_SYSTEM, user, SHOTS_SCHEMA, name="cadre_ai", check=check, model=CREATIVE_MODEL, retries=3)
+    print("regizor AI:", json.dumps(d["intelegere"], ensure_ascii=False), flush=True)
     return [{"prompt": f"{c['prompt'].strip()} Color palette: {d['paleta']}. {STYLE}",
              "ce_arata": f"{c['ce_arata']} ({c['tip_plan']}, {c['loc']})", "vers": c["vers"]}
             for c in d["cadre"]]
@@ -358,3 +376,115 @@ if __name__ == "__main__":
     out = HERE / "tmp" / "veo_test.mp4"
     out.parent.mkdir(exist_ok=True)
     print(generate(sys.argv[1] + " " + STYLE, out), out)
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Plan-secvență: UN singur cadru continuu pe tot hook-ul (fără tăieturi), cu Omni Flash: o generare de până la 15 s +
+# o continuare (extension, 3–10 s) legată prin previous_interaction_id. Total ≤ 25 s.
+
+SEQ_SYSTEM = SHOTS_SYSTEM.split("Varietate OBLIGATORIE")[0] + """Acum scrii UN SINGUR PLAN-SECVENȚĂ continuu (fără nicio
+tăietură) pe toată durata hook-ului: camera călătorește fluid printr-o lume care se transformă, iar fiecare etapă a drumului
+ilustrează versul cântat atunci (vezi `momente`). Tranzițiile se fac în cadru, fără tăieturi: camera trece printr-o ușă,
+o oglindă, o fereastră, o lumină; un obiect devine altul; lumina se schimbă de la apus la noapte etc.
+Dai două prompturi în ENGLEZĂ: `inceput` (prima parte, `secunde_inceput` s) și `continuare` (partea a doua, care pornește
+EXACT de unde se termină prima — scrie-l ca „Continue the same shot: ...”).
+Reguli stricte: fără text/litere/logo, fără fețe identificabile (doar siluete, mâini, de la spate, departe), fără persoane
+reale, branduri, violență, alcool, fumat, minori, nuditate. Câmpurile în română (`intelegere`, `ce_arata`) le vede echipa."""
+
+SEQ_SCHEMA = {
+    "type": "object", "additionalProperties": False,
+    "required": ["intelegere", "paleta", "inceput", "continuare", "ce_arata"],
+    "properties": {
+        "intelegere": SHOTS_SCHEMA["properties"]["intelegere"],
+        "paleta": {"type": "string"}, "inceput": {"type": "string"}, "continuare": {"type": "string"},
+        "ce_arata": {"type": "string"},
+    },
+}
+
+
+def sequence_split(dur):
+    """(secunde prima generare, secunde continuare); continuarea e 0 dacă hook-ul încape într-o generare."""
+    dur = max(3.0, float(dur))
+    if dur <= 15:
+        return int(round(dur + 0.5)), 0
+    ext = min(10, max(3, int(round(dur - 12 + 0.5))))
+    return int(min(15, round(dur + 0.5 - ext))), ext
+
+
+def sequence_prompt(concept, words, dur, idea=None, look_hint=None, song=None, trend=None):
+    from llm import chat_json
+    first, ext = sequence_split(dur)
+    user = json.dumps({
+        "concept": {k: concept.get(k) for k in ("template", "on_screen_text", "description")},
+        "idee_trend": idea, "trend": trend,
+        "piesa": {k: v for k, v in (song or {}).items() if v not in (None, "", [])} or None,
+        "momente": [{"etapa": k + 1, "vers_cantat": m} for k, m in enumerate(_moments(words or [], 4))],
+        "aspect_videoclip": look_hint or "cinematic, cald, melancolic, lumină de apus și albastru de noapte",
+        "secunde_inceput": first, "secunde_continuare": ext,
+    }, ensure_ascii=False)
+    d = chat_json(SEQ_SYSTEM, user, SEQ_SCHEMA, name="plan_secventa", model=CREATIVE_MODEL, retries=2)
+    print("regizor AI:", json.dumps(d["intelegere"], ensure_ascii=False), flush=True)
+    tail = f" Color palette: {d['paleta']}. {STYLE} One continuous take, no cuts."
+    return {"inceput": d["inceput"].strip() + tail, "continuare": d["continuare"].strip() + tail,
+            "secunde": [first, ext], "ce_arata": d["ce_arata"]}
+
+
+def omni_sequence(seq, out):
+    """Generează planul-secvență (+ continuarea). Întoarce {path, seconds, elapsed_s, mod_continuare}."""
+    import base64
+    import subprocess
+    t0 = time.time()
+    first, ext = seq["secunde"]
+    fmt = {"type": "video", "aspect_ratio": "9:16", "resolution": OMNI_RES}
+    c = _omni_client()
+    it1 = c.interactions.create(model=OMNI_MODEL, input=seq["inceput"] + " No dialogue, no music, no voice-over.",
+                                response_format={**fmt, "duration": f"{first}s"})
+    d1 = getattr(getattr(it1, "output_video", None), "data", None)
+    if not d1:
+        raise RuntimeError("Omni Flash nu a întors video (posibil filtrat de politica de conținut)")
+    out = Path(out)
+    p1 = out.with_suffix(".p1.mp4")
+    p1.write_bytes(base64.b64decode(d1))
+    if not ext:
+        p1.replace(out)
+        return {"path": out, "seconds": first, "elapsed_s": round(time.time() - t0, 1), "mod_continuare": None}
+    it2 = c.interactions.create(model=OMNI_MODEL, previous_interaction_id=it1.id,
+                                input=seq["continuare"] + " No dialogue, no music, no voice-over.",
+                                response_format={**fmt, "duration": f"{ext}s"})
+    d2 = getattr(getattr(it2, "output_video", None), "data", None)
+    if not d2:
+        print("! continuarea planului-secvență a eșuat; folosim doar prima parte", flush=True)
+        p1.replace(out)
+        return {"path": out, "seconds": first, "elapsed_s": round(time.time() - t0, 1), "mod_continuare": "esuat"}
+    p2 = out.with_suffix(".p2.mp4")
+    p2.write_bytes(base64.b64decode(d2))
+    from render import probe_duration
+    l1, l2 = probe_duration(p1), probe_duration(p2)
+    if l2 >= l1 + ext * 0.7:            # Omni a întors tot clipul (prima parte + continuarea)
+        p2.replace(out)
+        mode = "complet"
+    else:                               # a întors doar continuarea: lipim cele două părți
+        lst = out.with_suffix(".txt")
+        lst.write_text(f"file '{p1.resolve()}'\nfile '{p2.resolve()}'\n")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(lst),
+                        "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", str(out)], check=True)
+        mode = "lipit"
+    print(f"plan-secvență: parte 1 {l1:.1f}s, parte 2 {l2:.1f}s → {mode}", flush=True)
+    return {"path": out, "seconds": probe_duration(out), "elapsed_s": round(time.time() - t0, 1), "mod_continuare": mode}
+
+
+def sequence_shot(seq, work_dir, storage=None, track_id="misc"):
+    """Planul-secvență cu cache în bucket (`ai/<track>/seq_<hash>.mp4`). Întoarce ([{path, storage_key, ...}], cost)."""
+    work_dir = Path(work_dir)
+    work_dir.mkdir(parents=True, exist_ok=True)
+    h = hashlib.sha256(f"{OMNI_MODEL}|{seq['secunde']}|{seq['inceput']}|{seq['continuare']}".encode()).hexdigest()[:16]
+    key, path = f"ai/{track_id}/seq_{h}.mp4", work_dir / f"seq_{h}.mp4"
+    if storage and storage.exists(key):
+        storage.get(key, path)
+        return [{"path": path, "storage_key": key, "ce_arata": seq["ce_arata"], "cached": True}], 0.0
+    info = omni_sequence(seq, path)
+    if storage:
+        storage.put(path, key, content_type="video/mp4")
+    cost = round(sum(seq["secunde"]) * usd_per_s(OMNI_MODEL), 2)
+    print(f"plan-secvență gata în {info['elapsed_s']}s ({info['seconds']:.1f}s video, {info['mod_continuare']}), ~{cost} $", flush=True)
+    return [{"path": path, "storage_key": key, "ce_arata": seq["ce_arata"], "cached": False}], cost

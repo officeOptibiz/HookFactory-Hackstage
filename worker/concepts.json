@@ -1,0 +1,137 @@
+{
+  "track_id": "trk_demo01",
+  "llm_provider": "openai",
+  "concepts": [
+    {
+      "id": "con_1_1",
+      "segment_id": "seg_1",
+      "template": "karaoke",
+      "on_screen_text": "Cântă cu noi: Aș vrea să uit de tine 🎤",
+      "description": "Refrenul care rămâne în cap după primul play. Dacă l-ai simțit vreodată, cântă-l cu noi.",
+      "hashtags": [
+        "#newmusic",
+        "#TheMotans",
+        "#AlinaEremia",
+        "#DinTrecut"
+      ],
+      "creator_brief": "Filmează-te în lip-sync, cu close-up pe expresie și textul pe ecran. Lasă refrenul să te ducă dintr-un cadru liniștit într-unul intens."
+    },
+    {
+      "id": "con_1_2",
+      "segment_id": "seg_1",
+      "template": "pov",
+      "on_screen_text": "POV: încerci să uiți, dar drumul te duce tot acolo",
+      "description": "Când zici că ai trecut peste, dar tot la aceeași amintire te întorci fără să vrei.",
+      "hashtags": [
+        "#newmusic",
+        "#POV",
+        "#TheMotans",
+        "#DinTrecut"
+      ],
+      "creator_brief": "Joacă scena unui drum, unei mesaje vechi sau unui loc care te trage înapoi. Merge bine cu privire pierdută și gesturi mici, firești."
+    },
+    {
+      "id": "con_1_3",
+      "segment_id": "seg_1",
+      "template": "beat_montage",
+      "on_screen_text": "Încă mă trage înapoi.",
+      "description": "Un refren pentru clipuri scurte, tăiate pe beat, cu energie emoțională și cadre care se schimbă rapid.",
+      "hashtags": [
+        "#newmusic",
+        "#beatmontage",
+        "#TheMotans",
+        "#AlinaEremia",
+        "#DinTrecut"
+      ],
+      "creator_brief": "Taie imagini pe beat: mers, priviri, oraș noaptea, detalii de mâini, telefon, geamuri. Intră tare exact pe „Aș vrea să uit de tine”."
+    },
+    {
+      "id": "con_2_1",
+      "segment_id": "seg_2",
+      "template": "karaoke",
+      "on_screen_text": "Cântă: În viață actori, în dragoste oameni 🎶",
+      "description": "Intrarea asta are vibe de confesiune. Dacă ți s-a părut că vorbește exact despre tine, cânt-o până la capăt.",
+      "hashtags": [
+        "#newmusic",
+        "#TheMotans",
+        "#AlinaEremia",
+        "#DinTrecut",
+        "#karaoke"
+      ],
+      "creator_brief": "Folosește un fundal simplu și fă textul să apară cuvânt cu cuvânt. Poți filma și un singur cadru intens, cu focus pe versuri."
+    },
+    {
+      "id": "con_2_2",
+      "segment_id": "seg_2",
+      "template": "pov",
+      "on_screen_text": "POV: te prefaci ok, dar pe interior e haos",
+      "description": "Dimineața târziu, seara devreme... fix momentul ăla în care ești obosit de tot ce simți.",
+      "hashtags": [
+        "#POV",
+        "#newmusic",
+        "#TheMotans",
+        "#DinTrecut"
+      ],
+      "creator_brief": "Filmează o rutină dată peste cap: cameră, oraș, pași lenți, lumină rece. Lasă emoția să fie mai mare decât mișcarea."
+    },
+    {
+      "id": "con_2_3",
+      "segment_id": "seg_2",
+      "template": "beat_montage",
+      "on_screen_text": "Fără scenarii. Doar adevăr.",
+      "description": "Startul piesei cere cadre rapide, contrast puternic și o energie care se simte imediat.",
+      "hashtags": [
+        "#newmusic",
+        "#beatmontage",
+        "#TheMotans",
+        "#AlinaEremia",
+        "#DinTrecut"
+      ],
+      "creator_brief": "Montează cadre scurte pe beat: mers pe stradă, close-up-uri, schimbări de lumină, priviri directe în cameră. Intră agresiv în primele secunde."
+    },
+    {
+      "id": "con_3_1",
+      "segment_id": "seg_3",
+      "template": "karaoke",
+      "on_screen_text": "Cântă: Privirea-nainte, sufletul în trecut",
+      "description": "O strofă care sună ca o confesiune spusă încet, dar rămâne mult timp după.",
+      "hashtags": [
+        "#newmusic",
+        "#TheMotans",
+        "#AlinaEremia",
+        "#DinTrecut",
+        "#karaoke"
+      ],
+      "creator_brief": "Filmează-te static, cu textul pe ecran în ritm lent. Merge bine cu un cadru cinematic, calm, aproape intim."
+    },
+    {
+      "id": "con_3_2",
+      "segment_id": "seg_3",
+      "template": "pov",
+      "on_screen_text": "POV: pleci, dar o parte din tine rămâne acolo",
+      "description": "Unele drumuri nu se termină în clipa în care pleci. Uneori doar mergi mai departe cu ceva în urmă.",
+      "hashtags": [
+        "#POV",
+        "#newmusic",
+        "#TheMotans",
+        "#DinTrecut"
+      ],
+      "creator_brief": "Filmează o plecare simplă: mers prin ploaie, pe un pod, într-un oraș gol sau la apus. Focus pe atmosferă, nu pe acțiune."
+    },
+    {
+      "id": "con_3_3",
+      "segment_id": "seg_3",
+      "template": "beat_montage",
+      "on_screen_text": "Privirea-nainte. Sufletul în trecut.",
+      "description": "Un edit cinematic pentru partea cea mai melancolică a piesei, cu cadre tăiate curat pe ritm.",
+      "hashtags": [
+        "#newmusic",
+        "#beatmontage",
+        "#TheMotans",
+        "#AlinaEremia",
+        "#DinTrecut"
+      ],
+      "creator_brief": "Folosește cadre de mers, panoramări lente, lumină naturală și detalii de drum. Taie pe beat, dar păstrează un vibe tăcut și emoțional."
+    }
+  ]
+}
