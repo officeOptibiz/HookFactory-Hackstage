@@ -2,10 +2,11 @@
 
 import { useMemo, useState } from "react";
 import type { Concept, Hook } from "@/lib/demo";
+import { RenderButton } from "./RenderButton";
 
 const BARS = 140;
 
-export function HookExplorer({ hooks, concepts, signals, axis }: { hooks: Hook[]; concepts: Concept[]; signals: { v: string; k: string }[]; axis: string[] }) {
+export function HookExplorer({ hooks, concepts, signals, axis, trackId, canRender }: { hooks: Hook[]; concepts: Concept[]; signals: { v: string; k: string }[]; axis: string[]; trackId?: string; canRender?: boolean }) {
   const [sel, setSel] = useState(0);
 
   const bars = useMemo(() => {
@@ -97,7 +98,7 @@ export function HookExplorer({ hooks, concepts, signals, axis }: { hooks: Hook[]
                 <div className="c-muted" style={{ fontSize: 12 }}>{c.tags}</div>
                 <div className="row-between" style={{ marginTop: "auto" }}>
                   <span className="mono c-fg3" style={{ fontSize: 12 }}>{c.cost}</span>
-                  <button type="button" className="btn btn-sm">Randează</button>
+                  {canRender && trackId && c.id ? <RenderButton trackId={trackId} conceptId={c.id} label="Randează" /> : <button type="button" className="btn btn-sm">Randează</button>}
                 </div>
               </div>
             </article>

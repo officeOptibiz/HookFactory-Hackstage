@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Logo, PlayIcon } from "@/components/Icon";
+import { ClipVideo } from "@/components/ClipVideo";
 import { sendDecision } from "@/lib/client-api";
 import type { MobileReview, ReviewState } from "@/lib/demo";
 
@@ -40,6 +41,7 @@ export function MobileApprove({ token, review }: { token: string; review: Mobile
 
       <div className="phone" style={{ background: "#15131F", border: "1px solid var(--line-2)", borderRadius: 16, aspectRatio: "auto", height: "min(52vh, 440px)", minHeight: 340 }}>
         <div style={{ position: "absolute", inset: 0, background: "radial-gradient(120% 70% at 30% 20%, #2B2350 0%, #15131F 55%, #0B0B10 100%)" }} />
+        <ClipVideo src={review.video} />
         <div style={{ position: "absolute", left: -40, top: 60, width: 220, height: 220, borderRadius: "50%", border: "1px solid #3B3270" }} />
         <div style={{ position: "absolute", right: -60, top: 150, width: 260, height: 260, borderRadius: "50%", border: "1px solid #2F2860" }} />
         <div className="phone-tag" style={{ fontSize: 10, color: "#B9B3E0" }}>9:16 · {review.duration} · watermark {review.wm}</div>

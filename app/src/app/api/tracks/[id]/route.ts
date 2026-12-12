@@ -23,9 +23,9 @@ export const DELETE = handle(async (_req, ctx: Ctx) => {
   const { data: t } = await sb.from("tracks").select("id,owner_id").eq("id", id).maybeSingle();
   if (!t || t.owner_id !== user.id) throw new HttpError(404, "track not found");
 
-  const prefix = `${user.id}/${id}`;
+  // Own folders only; clips/ and previews/ are written by the worker and kept for the audit trail.
   const keys: string[] = [];
-  for (const dir of [prefix, `${prefix}/assets`, `${prefix}/clips`, `${prefix}/previews`]) {
+  for (const dir of [`tracks/${user.id}/${id}`, `assets/${user.id}/${id}`]) {
     const { data } = await sb.storage.from(env.storageBucket).list(dir, { limit: 1000 });
     for (const f of data ?? []) if (f.id) keys.push(`${dir}/${f.name}`);
   }

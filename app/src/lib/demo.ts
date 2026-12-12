@@ -21,7 +21,7 @@ export const trackRows: TrackRow[] = [
 
 /* ---------- Workspace (Main) ---------- */
 export type Hook = { segmentId?: string; label: string; range: string; score: string; lyric: string; bars: [number, number]; why: string };
-export type Concept = { segmentId?: string; kind: string; title: string; desc: string; tags: string; cost: string; overlay: string; tint: string };
+export type Concept = { id?: string; segmentId?: string; kind: string; title: string; desc: string; tags: string; cost: string; overlay: string; tint: string };
 export type Workspace = {
   trackId: string; title: string; crumb: string; duration: string; bpm: number; linkExpires: string;
   steps: { name: string; meta: string; done: boolean }[];
@@ -88,7 +88,7 @@ export const clipStats = [
 export type ReviewState = "pending" | "approved" | "rejected";
 export type ReviewItem = {
   clipId: string; title: string; hook: string; range: string; kind: string; thumb: string; wm: string;
-  overlay: string; desc: string; cost: string; tags: string; state: ReviewState;
+  overlay: string; desc: string; cost: string; tags: string; state: ReviewState; video?: string;
 };
 export const reviewQueue: ReviewItem[] = [
   { clipId: "clp_demo01", title: "Karaoke · Hook 1", hook: "refren · 0:52–1:09", range: "0:52–1:09", kind: "KARAOKE", thumb: C.violet, wm: "#R-0417", overlay: "Ține-mă aproape\npână se aprind luminile", desc: "Versuri cuvânt cu cuvânt peste fundal Veo abstract. Cuvântul cântat se aprinde în lime.", cost: "$0.82", tags: "#lyrics #nouamuzica #fyp", state: "pending" },
@@ -187,4 +187,4 @@ export const mobileReview = {
   expires: "47 min", wm: "#R-0417", duration: "17 s", tags: ["#lyrics", "#nouamuzica", "TikTok + Reels"], cost: "$0.82",
   signedAs: "Andrei M. (A&R)",
 };
-export type MobileReview = typeof mobileReview & { overlay?: string; state?: ReviewState; pendingLeft?: number };
+export type MobileReview = typeof mobileReview & { overlay?: string; state?: ReviewState; pendingLeft?: number; video?: string };

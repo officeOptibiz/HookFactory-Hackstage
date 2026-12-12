@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { PlayIcon } from "@/components/Icon";
+import { ClipVideo } from "@/components/ClipVideo";
 import { ShareLink } from "@/components/ShareLink";
 import { PageHead, Tile } from "@/components/ui";
 import { sendDecision } from "@/lib/client-api";
@@ -68,6 +69,7 @@ export function ApprovalDesk({ track, trackId, live, initial }: { track: string;
 
         <section aria-label="Preview" className="approve-preview">
           <div className="phone" style={{ background: cur.thumb }}>
+            <ClipVideo src={cur.video} />
             <div className="phone-sheen" />
             <div className="phone-tag">9:16 · 17 s · {cur.wm}</div>
             <div className="phone-text">{cur.overlay}</div>

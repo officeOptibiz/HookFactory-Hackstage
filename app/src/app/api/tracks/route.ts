@@ -14,8 +14,8 @@ const AUDIO_EXT = new Set(["wav", "mp3", "aiff", "aif", "flac", "m4a", "ogg"]);
 /**
  * POST { title, artist?, lyrics?, filename }
  * Creates the track row (status UPLOADED) and returns where the browser uploads the file:
- * <user id>/<track id>/original.<ext> in the private bucket (storage RLS allows only the
- * user's own folder). The file never passes through this server.
+ * tracks/<user id>/<track id>/original.<ext> in the private bucket (storage RLS allows only the
+ * user's own folder of a track they own). The file never passes through this server.
  */
 export const POST = handle(async (req: Request) => {
   if (dataMode === "mock") throw new HttpError(503, "upload needs Supabase (mock mode)");
@@ -29,7 +29,7 @@ export const POST = handle(async (req: Request) => {
   if (!AUDIO_EXT.has(ext)) throw new HttpError(400, "audio file must be wav, mp3, aiff, flac, m4a or ogg");
 
   const id = `trk_${randomBytes(4).toString("hex")}`;
-  const storage_key = `${user.id}/${id}/original.${ext}`;
+  const storage_key = `tracks/${user.id}/${id}/original.${ext}`;
   const { data, error } = await sb
     .from("tracks")
     .insert({

@@ -5,6 +5,8 @@ import { PageHead } from "@/components/ui";
 import { getWorkspace } from "@/lib/data";
 import { dataMode } from "@/lib/env";
 import { HookExplorer } from "./HookExplorer";
+import { AssetsPanel } from "./AssetsPanel";
+import { RenderButton } from "./RenderButton";
 import { TrackActions } from "./TrackActions";
 
 type Props = { params: Promise<{ id: string }> };
@@ -31,7 +33,11 @@ export default async function WorkspacePage({ params }: Props) {
       <PageHead crumb={ws.crumb} title={ws.title} xl>
         {live ? <ShareLink trackId={ws.trackId} /> : <button type="button" className="btn">Trimite spre aprobare</button>}
         {live && ws.owned ? <TrackActions trackId={ws.trackId} status={ws.status} /> : null}
-        {ws.hooks.length ? <button type="button" className="btn btn-primary">Randează {ws.concepts.length} clipuri</button> : null}
+        {ws.hooks.length && ws.concepts.length ? (
+          live && ws.owned
+            ? <RenderButton trackId={ws.trackId} label={`Randează ${Math.min(ws.concepts.length, 9)} clipuri`} className="btn btn-primary" />
+            : <button type="button" className="btn btn-primary">Randează {ws.concepts.length} clipuri</button>
+        ) : null}
       </PageHead>
       <div className="wrap" style={{ gap: 8, marginTop: -12 }}>
         <span className="pill pill-red">● NELANSAT</span>
@@ -52,8 +58,10 @@ export default async function WorkspacePage({ params }: Props) {
         ))}
       </section>
 
+      {live && ws.owned ? <AssetsPanel trackId={ws.trackId} count={ws.assetCount} /> : null}
+
       {ws.hooks.length ? (
-        <HookExplorer hooks={ws.hooks} concepts={ws.concepts} signals={ws.signals} axis={ws.axis} />
+        <HookExplorer hooks={ws.hooks} concepts={ws.concepts} signals={ws.signals} axis={ws.axis} trackId={ws.trackId} canRender={live && ws.owned && ws.status === "ANALYZED"} />
       ) : (
         <section className="card stack" style={{ padding: 24, gap: 8 }}>
           <h2 className="h2">Hook-uri</h2>

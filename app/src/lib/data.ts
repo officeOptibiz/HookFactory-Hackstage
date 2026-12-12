@@ -46,7 +46,7 @@ export async function getWorkspace(trackId: string) {
   if (isLive) return live.getWorkspace(trackId);
   const row = demo.trackRows.find((t) => t.id === trackId);
   if (!row) return null;
-  return { ...demo.workspace, trackId, title: row.title, status: "ANALYZED" as const, owned: false };
+  return { ...demo.workspace, trackId, title: row.title, status: "ANALYZED" as const, owned: false, assetCount: 0 };
 }
 
 export async function getClipBoard(trackId: string) {

@@ -124,13 +124,14 @@ export async function getTrackRows(): Promise<TrackRow[]> {
 
 type ConceptRow = { id: string; segment_id: string; template: string; on_screen_text: string; description: string; hashtags: string[] };
 
-export async function getWorkspace(trackId: string): Promise<(Workspace & { status: Track["status"]; owned: boolean }) | null> {
+export async function getWorkspace(trackId: string): Promise<(Workspace & { status: Track["status"]; owned: boolean; assetCount: number }) | null> {
   const sb = await db();
-  const [{ data: t, error }, { data: concepts }, { data: clips }, { data: auth }] = await Promise.all([
+  const [{ data: t, error }, { data: concepts }, { data: clips }, { data: auth }, { count: assetCount }] = await Promise.all([
     sb.from("tracks").select("id,title,status,analysis,owner_id").eq("id", trackId).maybeSingle(),
     sb.from("concepts").select("id,segment_id,template,on_screen_text,description,hashtags").eq("track_id", trackId).order("id"),
     sb.from("clips").select("status,storage_key").eq("track_id", trackId),
     sb.auth.getUser(),
+    sb.from("assets").select("id", { count: "exact", head: true }).eq("track_id", trackId),
   ]);
   if (error) throw error;
   if (!t) return null;
@@ -149,6 +150,7 @@ export async function getWorkspace(trackId: string): Promise<(Workspace & { stat
     why: s.reason ?? "",
   }));
   const cs: Concept[] = ((concepts ?? []) as ConceptRow[]).map((c) => ({
+    id: c.id,
     segmentId: c.segment_id,
     kind: KIND[c.template] ?? c.template.toUpperCase(),
     title: TITLE[c.template] ?? c.template,
@@ -168,6 +170,7 @@ export async function getWorkspace(trackId: string): Promise<(Workspace & { stat
     title: t.title,
     status: t.status,
     owned: Boolean(auth.user && t.owner_id === auth.user.id),
+    assetCount: assetCount ?? 0,
     crumb: t.owner_id ? "Piese" : "Piese / Demo",
     duration: mmss(dur || null),
     bpm: Math.round(a?.tempo_bpm ?? 0),
@@ -196,7 +199,7 @@ export async function getWorkspace(trackId: string): Promise<(Workspace & { stat
 /* ---------- Clips board ---------- */
 
 type ClipRow = {
-  id: string; track_id: string; segment_id: string; template: string; status: ClipStatus; duration_s: number | null;
+  id: string; track_id: string; storage_key?: string | null; segment_id: string; template: string; status: ClipStatus; duration_s: number | null;
   cost_usd: number; render_ms: number | null; created_at: string;
   concepts: { on_screen_text: string; description: string; hashtags: string[] } | null;
   tracks?: { title: string; analysis: Analysis | null } | null;
@@ -275,6 +278,7 @@ function toReviewItem(r: ClipRow, segs: Segment[]): ReviewItem {
     cost: usd(Number(r.cost_usd || 0)),
     tags: (r.concepts?.hashtags ?? []).join(" "),
     state: STATE[r.status] ?? "pending",
+    video: r.storage_key ? `/api/clips/${r.id}/video` : undefined,
   };
 }
 
@@ -282,7 +286,7 @@ export async function getReviewQueue() {
   const sb = await db();
   const { data, error } = await sb
     .from("clips")
-    .select("id,track_id,segment_id,template,status,duration_s,cost_usd,render_ms,created_at,concepts(on_screen_text,description,hashtags),tracks(title,analysis)")
+    .select("id,track_id,storage_key,segment_id,template,status,duration_s,cost_usd,render_ms,created_at,concepts(on_screen_text,description,hashtags),tracks(title,analysis)")
     .in("status", ["PENDING_APPROVAL", "APPROVED", "REJECTED"])
     .order("created_at", { ascending: false })
     .limit(100);
@@ -302,6 +306,7 @@ export async function getReviewQueue() {
 
 type LogRow = {
   id: number; actor: string; action: string; comment: string | null; ip: string | null; created_at: string;
+  from_status: ClipStatus | null; to_status: ClipStatus | null;
   clips: { template: string; segment_id: string; tracks: { title: string; analysis: Analysis | null } | null } | null;
 };
 type LinkRow = { recipient: string; created_at: string; expires_at: string; revoked_at: string | null; tracks: { title: string } | null };
@@ -319,24 +324,29 @@ const hms = (iso: string) => new Date(iso).toLocaleTimeString("ro-RO", { hour12:
 export async function getJournal() {
   const sb = await db();
   const [{ data: logs, error }, { data: links }] = await Promise.all([
-    sb.from("approval_log").select("id,actor,action,comment,ip,created_at,clips(template,segment_id,tracks(title,analysis))").order("created_at", { ascending: false }).limit(200),
+    sb.from("approval_log").select("id,actor,action,comment,ip,created_at,from_status,to_status,clips(template,segment_id,tracks(title,analysis))").order("created_at", { ascending: false }).limit(200),
     sb.from("magic_links").select("recipient,created_at,expires_at,revoked_at,tracks(title)").order("created_at", { ascending: false }).limit(100),
   ]);
   if (error) throw error;
 
   const entries: (JournalRow & { at: string })[] = [
     ...((logs ?? []) as unknown as LogRow[]).map((l) => {
-      const a = LOG_ACTION[l.action] ?? { action: l.action, tone: "pill-grey" };
+      const a =
+        l.action === "STATUS_CHANGE" && l.to_status === "RENDERING" ? { action: "RANDARE", tone: "pill-cyan" }
+        : l.action === "STATUS_CHANGE" && l.from_status === "RENDERING" && l.to_status === "PENDING_APPROVAL" ? { action: "RENDERED", tone: "pill-cyan" }
+        : l.action === "STATUS_CHANGE" && l.from_status === "RENDERING" ? { action: "RANDARE EȘUATĂ", tone: "pill-red" }
+        : LOG_ACTION[l.action] ?? { action: l.action, tone: "pill-grey" };
       const h = l.clips ? hookLabel(segmentsOf(l.clips.tracks?.analysis ?? null), l.clips.segment_id) : null;
-      const byLink = !l.actor.includes("@");
+      const system = l.actor === "worker";
+      const byLink = !system && !l.actor.includes("@");
       return {
         at: l.created_at,
         time: hms(l.created_at),
         who: l.actor,
-        role: byLink ? "magic link" : "cont",
+        role: system ? "worker" : byLink ? "magic link" : "cont",
         action: a.action,
         tone: a.tone,
-        kind: "approval" as const,
+        kind: (system || a.action === "RANDARE" ? "system" : "approval") as JournalRow["kind"],
         target: l.clips ? `${KIND[l.clips.template] ?? l.clips.template} · ${h?.name}` : "—",
         link: "—",
         device: [byLink ? "magic link" : "web", l.ip].filter(Boolean).join(" · ") + (l.comment ? ` · „${l.comment}”` : ""),
@@ -404,5 +414,6 @@ export async function getMobileReview(token: string): Promise<MobileReview | nul
     overlay: c.on_screen_text,
     state: STATE[c.status] ?? "pending",
     pendingLeft: r.clips.filter((x) => x.status === "PENDING_APPROVAL").length,
+    video: process.env.SUPABASE_SECRET_KEY ? `/api/clips/${c.id}/video?token=${encodeURIComponent(token)}` : undefined,
   };
 }

@@ -79,13 +79,37 @@ Proiect Supabase `hackstage` (eu-west-1). Ține tot: conturi (Auth), Postgres, f
 
 - **Conturi:** email + parolă sau magic link (cardul de login de pe `/`). `src/proxy.ts` reîmprospătează sesiunea și trimite pe `/` pe cine nu e logat. Callback-ul de email e `/auth/callback`.
 - **DB:** tabelele din `contracts/db.sql`, aplicate din `supabase/migrations/`. RLS pe toate: fiecare user vede doar piesele lui (`tracks.owner_id`), plus piesa demo `trk_demo01` (fără owner, doar citire).
-- **Fișiere:** bucket privat `hookfactory-private`, cale `<user_id>/<track_id>/original.<ext>`. Browserul urcă direct în bucket (RLS: doar în folderul propriu), maxim 50 MB per fișier. Ies doar prin link-uri semnate care expiră.
+- **Fișiere:** bucket privat `hookfactory-private`, câte un folder pe tip:
+
+  | Folder | Cine scrie | Cine citește |
+  |---|---|---|
+  | `tracks/<user_id>/<track_id>/original.<ext>` | browserul (upload) | proprietarul |
+  | `assets/<user_id>/<track_id>/<asset_id>.<ext>` | browserul (poze / video artist) | proprietarul |
+  | `clips/<track_id>/<clip_id>.mp4` | worker-ul (chei S3) | cine poate citi piesa |
+  | `previews/<track_id>/<wm_id>.mp3` | worker-ul (AudioSeal) | cine poate citi piesa |
+  | `demo/…` | — | toți userii logați |
+
+  Maxim 50 MB per fișier. Fișierele ies doar prin link-uri semnate care expiră.
 - **Aprobări:** funcții Postgres (`create_magic_link`, `get_review`, `decide_by_token`, `decide_clip`) verifică token-ul (stocat doar ca sha256) sau userul, validează tranziția și scriu în `approval_log` în aceeași tranzacție. Aplicația folosește doar cheia publishable.
-- **Worker:** primește link semnat la `POST /analyze` (pornit din `POST /api/tracks/:id/analyze`). Ca să urce clipuri în bucket, folosește `SUPABASE_SECRET_KEY` sau cheile S3 (doar pe worker, niciodată în app).
+- **Worker:** aplicația îl cheamă cu `Authorization: Bearer $WORKER_TOKEN`:
+  - `POST /api/tracks/:id/analyze` → worker `POST /analyze` (link semnat spre piesă) → `tracks.analysis` + `concepts`.
+  - `POST /api/tracks/:id/render` → pentru fiecare concept: `start_render()` (clip în `RENDERING`) → worker `POST /render` (piesă + materiale ca link-uri semnate) → worker urcă `clips/<track>/<clip>.mp4` în bucket → `finish_render()` (clip în `PENDING_APPROVAL`, sau înapoi în `DRAFT` dacă a eșuat). Totul intră în jurnal.
+  - Preview video: `GET /api/clips/:id/video` dă un link semnat de 15 min. Pe pagina de magic link merge doar dacă app-ul are `SUPABASE_SECRET_KEY` (server).
+
+### Worker live (Mac + tunel)
+
+Worker-ul rulează pe Mac (mlx-whisper, h264_videotoolbox). Railway îl apelează printr-un tunel HTTPS:
+
+```bash
+cd worker && source venv/bin/activate && uvicorn server:app --host 127.0.0.1 --port 8000
+cloudflared tunnel --url http://127.0.0.1:8000      # dă un https://….trycloudflare.com
+```
+
+Pe Railway (serviciul app): `WORKER_URL` = adresa tunelului, `WORKER_TOKEN` = același ca în `.env` de pe Mac. În `.env` de pe Mac: `WORKER_TOKEN` și `S3_*` (cheie S3 din Supabase → Storage → S3 Configuration), ca worker-ul să urce clipurile în bucket. Adresa `trycloudflare` se schimbă la fiecare pornire: actualizează `WORKER_URL`.
 
 Tot ce citește interfața trece prin `src/lib/data.ts`: fără variabilele Supabase merge pe date demo (`mock`), cu ele citește din `src/lib/live.ts`.
 
-Încă doar interfață: „Randează”, export CSV/PDF, comutatoarele din Setări, Buffer și detecția de scurgeri (vin din worker / n8n).
+Încă doar interfață: export CSV/PDF, comutatoarele din Setări, Buffer și detecția de scurgeri (vin din worker / n8n).
 
 ### Securitate în aplicație
 
