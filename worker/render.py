@@ -527,6 +527,68 @@ def background(inputs, filters, assets, seg, dur, style, audio_path, track_durat
     return "[bg]"
 
 
+# ---------- cadre generate cu AI (Veo) ----------
+
+AI_MIN, AI_MAX = 1.6, 3.5     # cât stă pe ecran un cadru AI tăiat printre cele reale
+
+
+def cut_points(seg, dur, audio_path):
+    """Momente bune de tăiat (din 2 în 2 beat-uri), relative la începutul clipului."""
+    start = seg["start_s"]
+    beats = [b - start for b in (seg.get("beats_s") or [])] or beats_in(audio_path, start, dur)
+    beats = [b for b in beats if 0 <= b < dur]
+    pts = beats[::2] if len(beats) >= 4 else [k * 2.5 for k in range(int(dur / 2.5) + 1)]
+    return sorted(set([0.0] + [round(b, 3) for b in pts] + [dur]))
+
+
+def ai_windows(cuts, dur, n):
+    """n ferestre [a, b] pentru cadrele AI, răspândite uniform, pe tăieturi, fără primele 1.5 s (artistul întâi)."""
+    out = []
+    for k in range(n):
+        target = dur * (k + 1) / (n + 1)
+        a = min((c for c in cuts if c >= 1.5 and c < dur - AI_MIN), key=lambda c: abs(c - target), default=None)
+        if a is None or any(a < b2 and a + AI_MIN > a2 for a2, b2 in out):
+            continue
+        b = next((c for c in cuts if c >= a + AI_MIN), dur)
+        b = min(b, a + AI_MAX, dur)
+        if b - a >= 1.0 and not any(a < b2 and b > a2 for a2, b2 in out):
+            out.append((a, b))
+    return sorted(out)
+
+
+def ai_only(inputs, filters, ai_shots, cuts, dur):
+    """Piesă fără videoclip: tot clipul din cadre AI, tăiate pe beat (fiecare cadru ~2–4 s, prin rotație)."""
+    segs, a = [], 0.0
+    for c in cuts[1:]:
+        if c - a >= 2.0 or c == dur:
+            segs.append((a, c))
+            a = c
+    labels = []
+    for k, (a, b) in enumerate(segs):
+        shot = ai_shots[k % len(ai_shots)]
+        off = 0.3 + (k // len(ai_shots)) * 1.5                # la a doua trecere, altă bucată din cadru
+        inputs += ["-ss", f"{off:.3f}", "-t", f"{b - a:.3f}", "-i", str(shot)]
+        idx = inputs.count("-i") - 1
+        filters.append(f"[{idx}:v]{COVER},trim=duration={b - a:.3f},setpts=PTS-STARTPTS[q{k}]")
+        labels.append(f"[q{k}]")
+    filters.append(f"{''.join(labels)}concat=n={len(labels)}:v=1:a=0,eq=saturation=1.05,vignette=PI/5[bg]")
+    return "[bg]"
+
+
+def ai_label(tmp, lk):
+    """Eticheta „Generat cu AI” (sus, sub bara de progres) — obligatorie pe clipurile cu cadre Veo."""
+    f = font(FONT_TEXT, 30)
+    txt = "Conținut generat cu AI"
+    w = int(f.getlength(txt)) + 36
+    img = Image.new("RGBA", (w, 54), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle((0, 0, w - 1, 53), radius=27, fill=(0, 0, 0, 150))
+    d.text((18, 27), txt, font=f, fill=(255, 255, 255, 235), anchor="lm")
+    path = Path(tmp) / "ai_label.png"
+    img.save(path)
+    return path
+
+
 # ---------- efecte ----------
 
 ZOOM = {"montage": (0.07, 9.0, 1), "pov": (0.025, 7.0, 2), "karaoke": (0.0, 0.0, 0)}  # amplitudine, cădere, la câte beat-uri
@@ -548,8 +610,10 @@ def beat_zoom(beats, style):
 
 # ---------- randare ----------
 
-def render(audio_path, seg, concept, assets, out_path, subtitles="word", seed=0, look=None):
-    """Randează un clip; întoarce {duration_s, render_ms}. `look`: dict opțional, vezi Look."""
+def render(audio_path, seg, concept, assets, out_path, subtitles="word", seed=0, look=None, ai_shots=None):
+    """Randează un clip; întoarce {duration_s, render_ms, ai_windows}. `look`: dict opțional, vezi Look.
+    `ai_shots`: cadre Veo (mp4) — tăiate pe beat printre cadrele reale; fără alte materiale, tot clipul e din ele."""
+    ai_shots = [Path(a) for a in (ai_shots or [])]
     t_start = time.perf_counter()
     template = concept["template"]
     style = {"karaoke": "karaoke", "pov": "pov", "beat_montage": "montage"}[template]
@@ -561,7 +625,20 @@ def render(audio_path, seg, concept, assets, out_path, subtitles="word", seed=0,
     tmp = Path(tempfile.mkdtemp(prefix="render_"))
     try:
         inputs, filters = [], []
-        bg = background(inputs, filters, [Path(a) for a in assets], seg, dur, style, audio_path, track_duration, seed)
+        windows = []
+        if ai_shots and not assets:
+            bg = ai_only(inputs, filters, ai_shots, cut_points(seg, dur, audio_path), dur)
+            windows = [(0.0, dur)]
+        else:
+            bg = background(inputs, filters, [Path(a) for a in assets], seg, dur, style, audio_path, track_duration, seed)
+            if ai_shots:
+                windows = ai_windows(cut_points(seg, dur, audio_path), dur, len(ai_shots))
+                for k, ((a, b), shot) in enumerate(zip(windows, ai_shots)):
+                    inputs += ["-ss", "0.3", "-t", f"{b - a:.3f}", "-i", str(shot)]
+                    idx = inputs.count("-i") - 1
+                    filters.append(f"[{idx}:v]{COVER},trim=duration={b - a:.3f},setpts=PTS-STARTPTS+{a:.3f}/TB[ai{k}]")
+                    filters.append(f"{bg}[ai{k}]overlay=0:0:eof_action=pass:enable='between(t,{a:.3f},{b:.3f})'[bga{k}]")
+                    bg = f"[bga{k}]"
 
         inputs += ["-ss", f"{start:.3f}", "-t", f"{dur:.3f}", "-i", str(audio_path)]
         a_idx = inputs.count("-i") - 1
@@ -581,6 +658,12 @@ def render(audio_path, seg, concept, assets, out_path, subtitles="word", seed=0,
             p_idx = inputs.count("-i") - 1
             filters.append(f"{bg}[{p_idx}:v]overlay=x='-w+w*t/{dur:.3f}':y=0:shortest=1[bgp]")
             bg = "[bgp]"
+
+        if ai_shots:
+            inputs += ["-loop", "1", "-t", f"{dur:.3f}", "-i", str(ai_label(tmp, lk))]
+            l_idx = inputs.count("-i") - 1
+            filters.append(f"{bg}[{l_idx}:v]overlay=40:40:shortest=1[bgl]")
+            bg = "[bgl]"
 
         fade_out = max(0.0, dur - 0.5)
         filters += [
@@ -608,7 +691,8 @@ def render(audio_path, seg, concept, assets, out_path, subtitles="word", seed=0,
              "-c:a", "aac", "-b:a", "192k", "-t", f"{dur:.3f}", "-threads", threads, "-movflags", "+faststart", str(out_path)])
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    return {"duration_s": round(probe_duration(out_path), 3), "render_ms": int((time.perf_counter() - t_start) * 1000)}
+    return {"duration_s": round(probe_duration(out_path), 3), "render_ms": int((time.perf_counter() - t_start) * 1000),
+            "ai_windows": [[round(a, 2), round(b, 2)] for a, b in windows]}
 
 
 def main():
@@ -619,6 +703,7 @@ def main():
     ap.add_argument("--concept", required=True, help="id-ul conceptului, ex. con_1_1")
     ap.add_argument("--assets", nargs="*", default=[])
     ap.add_argument("--subtitles", choices=["word", "phrase"], default="word")
+    ap.add_argument("--ai-shots", nargs="*", default=[], help="cadre Veo (mp4) de tăiat printre cele reale")
     ap.add_argument("--style", help='JSON, ex. \'{"lyrics":"none","accent":"#FF3B7F","text_scale":1.3}\'')
     ap.add_argument("--out")
     a = ap.parse_args()
@@ -629,7 +714,7 @@ def main():
     seg = dict(seg, beats_s=segs.get("beats_s"))
     out = a.out or f"out/{a.concept}.mp4"
     info = render(a.audio, seg, concept, a.assets, out, a.subtitles, seed=hash(a.concept) & 0xFFFF,
-                  look=json.loads(a.style) if a.style else None)
+                  look=json.loads(a.style) if a.style else None, ai_shots=a.ai_shots)
     print(f"OK -> {out} ({info['duration_s']} s, randat în {info['render_ms']} ms, encoder {video_encoder()})",
           file=sys.stderr)
 

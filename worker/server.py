@@ -111,6 +111,8 @@ def health():
         "llm": llm_provider(),
         "storage": storage.check(),
         "video_encoder": renderer.video_encoder(), "cpus": os.cpu_count(), "cpu_limit": renderer.cpu_limit(),
+        "veo": bool(os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")),
+        "trends": "apify" if os.getenv("APIFY_TOKEN") else "example",
     }}
 
 
@@ -160,6 +162,10 @@ class RenderRequest(BaseModel):
     # "accent": "#FF3B7F", "text_color": "#FFFFFF", "font": "anton", "position": "middle",
     # "header": true, "progress_bar": false, "beat_zoom": true}
     style: Optional[dict] = None
+    # opțional: cadre generate cu AI (Veo). Fie URL-uri semnate spre cadre deja generate (din /ai-shots),
+    # fie {"n": 3, "idea": "..."} → se generează acum (+1–3 min). Fără asset_urls → tot clipul din cadre AI.
+    ai_shot_urls: list[str] = Field(default_factory=list)
+    ai_visuals: Optional[dict] = None
 
 
 @app.post("/render", dependencies=[Depends(auth)])
@@ -176,11 +182,17 @@ def render_endpoint(req: RenderRequest):
         t0 = time.perf_counter()
         audio = cached_download(req.audio_url, MAX_AUDIO_BYTES)
         assets = [cached_download(u, MAX_ASSET_BYTES) for u in req.asset_urls]
+        ai_paths, ai_cost, ai_meta = [cached_download(u, MAX_ASSET_BYTES) for u in req.ai_shot_urls], 0.0, []
+        if not ai_paths and req.ai_visuals:
+            ai_meta, ai_cost = make_ai_shots(req.track_id, req.concept, req.segment.model_dump().get("words"),
+                                             req.ai_visuals, work)
+            ai_paths = [m["path"] for m in ai_meta]
         t1 = time.perf_counter()
         out = work / f"{req.clip_id}.mp4"
         try:
             info = renderer.render(audio, req.segment.model_dump(), req.concept, assets, out,
-                                   subtitles=req.subtitles, seed=hash(req.clip_id) & 0xFFFF, look=req.style)
+                                   subtitles=req.subtitles, seed=hash(req.clip_id) & 0xFFFF, look=req.style,
+                                   ai_shots=ai_paths)
         except RuntimeError as e:
             raise HTTPException(500, f"randarea a eșuat: {str(e)[-500:]}") from None
         t2 = time.perf_counter()
@@ -194,11 +206,54 @@ def render_endpoint(req: RenderRequest):
         "id": req.clip_id, "track_id": req.track_id, "segment_id": req.segment.id,
         "concept_id": req.concept.get("id", ""), "template": template, "status": "PENDING_APPROVAL",
         "storage_key": key, "duration_s": info["duration_s"], "width": 1080, "height": 1920,
-        "subtitles": req.subtitles, "ai_generated_background": False,
-        "cost_usd": 0.0,  # randare locală, fără API-uri plătite
+        "subtitles": req.subtitles, "ai_generated_background": bool(ai_paths),
+        "cost_usd": ai_cost,  # randarea e locală; costul e doar estimarea cadrelor Veo generate acum
         "render_ms": info["render_ms"], "buffer_post_id": None,
+        **({"ai_shots": [{"storage_key": m["storage_key"], "ce_arata": m.get("ce_arata")} for m in ai_meta],
+            "ai_windows": info.get("ai_windows")} if ai_paths else {}),
         "created_at": created.strftime("%Y-%m-%dT%H:%M:%SZ"), "updated_at": now,
     }
+
+
+def make_ai_shots(track_id, concept, words, spec, work):
+    """Prompturi (LLM) + cadre Veo (cache în bucket `ai/`). Întoarce ([{path, storage_key, prompt, ce_arata}], cost_usd)."""
+    import veo
+    if not veo.available():
+        raise HTTPException(400, "cadre AI cerute, dar worker-ul nu are GEMINI_API_KEY")
+    n = max(1, min(4, int(spec.get("n", 3))))
+    try:
+        prompts = veo.shot_prompts(concept, words, spec.get("idea"), n, spec.get("look_hint"))
+        ok, cost = veo.shots(prompts, Path(work) / "ai", storage, track_id)
+    except RuntimeError as e:
+        raise HTTPException(502, f"cadrele AI au eșuat: {e}") from None
+    return ok, cost
+
+
+class AiShotsRequest(BaseModel):
+    track_id: str
+    concept: dict
+    words: list[Word] = []
+    idea: Optional[str] = None          # ex. match.idee de la /trends
+    n: int = Field(default=3, ge=1, le=4)
+    look_hint: Optional[str] = None
+
+
+@app.post("/ai-shots", dependencies=[Depends(auth)])
+def ai_shots_endpoint(req: AiShotsRequest):
+    """Pre-generează cadrele AI pentru un concept (1–3 min); apoi /render cu `ai_shot_urls` (link-uri semnate)."""
+    import veo
+    TMP.mkdir(exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix="ai_", dir=TMP))
+    try:
+        t0 = time.perf_counter()
+        ok, cost = make_ai_shots(req.track_id, req.concept, [w.model_dump() for w in req.words],
+                                 {"n": req.n, "idea": req.idea, "look_hint": req.look_hint}, work)
+        print(f"ai-shots {req.track_id}: {len(ok)} cadre, ~{cost} $, {int(time.perf_counter() - t0)} s", flush=True)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    return {"model": veo.model(), "cost_usd": cost, "ai_generated": True,
+            "shots": [{"storage_key": m["storage_key"], "prompt": m["prompt"], "ce_arata": m.get("ce_arata"),
+                       "cached": m.get("cached", False)} for m in ok]}
 
 
 class ReviseRequest(RenderRequest):

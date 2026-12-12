@@ -53,3 +53,22 @@ def local_path_for(key):
     if LOCAL_ROOT.resolve() not in p.parents:
         raise ValueError("storage_key invalid")
     return p
+
+
+def exists(key):
+    if backend() == "s3":
+        try:
+            _client().head_object(Bucket=os.environ["S3_BUCKET"], Key=key)
+            return True
+        except Exception:  # noqa: BLE001
+            return False
+    return local_path_for(key).is_file()
+
+
+def get(key, local_path):
+    """Descarcă `key` în `local_path`."""
+    if backend() == "s3":
+        _client().download_file(os.environ["S3_BUCKET"], key, str(local_path))
+    else:
+        shutil.copyfile(local_path_for(key), local_path)
+    return local_path
