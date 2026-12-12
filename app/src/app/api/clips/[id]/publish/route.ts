@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
+import { buildCaption, defaultDescription, normalizeTags } from "@/lib/caption";
 import { createVideoPost, listChannels, uploadVideoFromUrl, type PublishMode } from "@/lib/buffer";
 import { env } from "@/lib/env";
 import { handle, HttpError } from "@/lib/http";
@@ -8,7 +9,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 /**
- * POST { channel_id, mode: "queue" | "now" | "at", due_at?, text? } -> 200 { buffer_post_id, due_at }
+ * POST { channel_id, mode: "queue" | "now" | "at", due_at?, text?, tags? } -> 200 { buffer_post_id, due_at }
  * Sends an APPROVED clip of the user's own track to Buffer: Buffer downloads the mp4
  * from a short-lived signed URL, the post is created on the channel, then
  * schedule_clip() moves the clip to SCHEDULED (audited).
@@ -16,7 +17,7 @@ export const maxDuration = 300;
 export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: string }> }) => {
   const { id } = await ctx.params;
   const { sb, user } = await requireUser();
-  const body = (await req.json().catch(() => ({}))) as { channel_id?: unknown; mode?: unknown; due_at?: unknown; text?: unknown };
+  const body = (await req.json().catch(() => ({}))) as { channel_id?: unknown; mode?: unknown; due_at?: unknown; text?: unknown; tags?: unknown };
   const mode: PublishMode = body.mode === "now" || body.mode === "at" ? body.mode : "queue";
   let dueAt: string | null = null;
   if (mode === "at") {
@@ -45,11 +46,12 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   if (!channel) throw new HttpError(400, "alege un canal Buffer");
   if (channel.isDisconnected) throw new HttpError(409, `canalul ${channel.name} e deconectat în Buffer`);
 
-  const tags = (c.concepts?.hashtags ?? []).map((h) => (h.startsWith("#") ? h : `#${h}`)).join(" ");
-  const text =
-    typeof body.text === "string" && body.text.trim()
-      ? body.text.trim().slice(0, 2000)
-      : [c.concepts?.on_screen_text, [c.tracks?.artist, c.tracks?.title].filter(Boolean).join(" — "), tags].filter(Boolean).join("\n\n");
+  // Empty fields fall back to the concept: on-screen text + "artist — title", and its hashtags.
+  const description = typeof body.text === "string" && body.text.trim()
+    ? body.text.trim().slice(0, 2000)
+    : defaultDescription({ overlay: c.concepts?.on_screen_text, artist: c.tracks?.artist, title: c.tracks?.title });
+  const tags = typeof body.tags === "string" && body.tags.trim() ? normalizeTags(body.tags) : normalizeTags(c.concepts?.hashtags ?? []);
+  const text = buildCaption(description, tags);
 
   const { data: signed } = await sb.storage.from(env.storageBucket).createSignedUrl(c.storage_key, 600);
   if (!signed?.signedUrl) throw new HttpError(409, "fișierul video lipsește din stocare");

@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 type Channel = { id: string; name: string; service: string; isDisconnected: boolean };
-type Clip = { id: string; title: string; track: string; overlay: string; bg: string; video?: string; duration: string };
+type Clip = { id: string; title: string; track: string; overlay: string; bg: string; video?: string; duration: string; defaultText: string; defaultTags: string };
 
 const SERVICE: Record<string, string> = { tiktok: "TikTok", instagram: "Instagram", youtube: "YouTube", facebook: "Facebook" };
 const svc = (s: string) => SERVICE[s] ?? s;
@@ -16,6 +16,8 @@ function PublishRow({ clip, channels }: { clip: Clip; channels: Channel[] }) {
   const [channel, setChannel] = useState(usable[0]?.id ?? "");
   const [mode, setMode] = useState<"queue" | "now" | "at">("queue");
   const [at, setAt] = useState("");
+  const [text, setText] = useState("");
+  const [tags, setTags] = useState("");
   const [phase, setPhase] = useState<"idle" | "busy" | "done">("idle");
   const [err, setErr] = useState<string | null>(null);
 
@@ -28,7 +30,7 @@ function PublishRow({ clip, channels }: { clip: Clip; channels: Channel[] }) {
       const res = await fetch(`/api/clips/${clip.id}/publish`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ channel_id: channel, mode, due_at: mode === "at" && at ? new Date(at).toISOString() : undefined }),
+        body: JSON.stringify({ channel_id: channel, mode, due_at: mode === "at" && at ? new Date(at).toISOString() : undefined, text: text.trim() || undefined, tags: tags.trim() || undefined }),
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.error || res.statusText);
@@ -68,6 +70,15 @@ function PublishRow({ clip, channels }: { clip: Clip; channels: Channel[] }) {
             {phase === "busy" ? <><span className="spin" aria-hidden="true" />Trimit în Buffer…</> : phase === "done" ? "Trimis ✓" : "Trimite în Buffer"}
           </button>
         </div>
+        <details className="publish-caption">
+          <summary>Descriere și tag-uri <span className="c-muted">(opțional{text || tags ? " · modificat" : ""})</span></summary>
+          <div className="stack-sm" style={{ gap: 8, marginTop: 8 }}>
+            <label className="c-muted" style={{ fontSize: 12 }} htmlFor={`txt-${clip.id}`}>Descriere · gol = cea de mai jos</label>
+            <textarea id={`txt-${clip.id}`} className="textarea" rows={3} maxLength={2000} placeholder={clip.defaultText} value={text} onChange={(e) => setText(e.target.value)} disabled={phase !== "idle"} />
+            <label className="c-muted" style={{ fontSize: 12 }} htmlFor={`tag-${clip.id}`}>Tag-uri · separate prin spațiu sau virgulă · gol = cele din concept</label>
+            <input id={`tag-${clip.id}`} className="input" placeholder={clip.defaultTags || "#nouamuzica #themotans"} value={tags} onChange={(e) => setTags(e.target.value)} disabled={phase !== "idle"} />
+          </div>
+        </details>
         {err ? <div role="alert" className="c-red" style={{ fontSize: 12 }}>{err}</div> : null}
       </div>
     </article>

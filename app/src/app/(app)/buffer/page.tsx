@@ -78,7 +78,7 @@ export default async function BufferPage() {
         {channels.length || bufferError ? null : <div className="c-muted" style={{ fontSize: 13 }}>Niciun canal conectat în Buffer.</div>}
         <PublishPanel
           channels={channels.map((c) => ({ id: c.id, name: c.name, service: c.service, isDisconnected: c.isDisconnected }))}
-          clips={channels.length ? toSend.map((c) => ({ id: c.id, title: c.title, track: c.track, overlay: c.overlay, bg: c.bg, video: c.video, duration: c.duration })) : []}
+          clips={channels.length ? toSend.map((c) => ({ id: c.id, title: c.title, track: c.track, overlay: c.overlay, bg: c.bg, video: c.video, duration: c.duration, defaultText: c.defaultText, defaultTags: c.defaultTags })) : []}
         />
       </section>
 
