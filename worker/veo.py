@@ -147,44 +147,93 @@ def _budget(n):
     STATE.write_text(json.dumps({today: used + n}))
 
 
-SHOTS_SYSTEM = """Ești director de imagine pentru clipuri verticale (TikTok / Reels) ale unei piese.
-Scrii prompturi în ENGLEZĂ pentru un generator video (Veo), câte unul pe cadru, pentru b-roll care se taie pe beat
-printre cadrele reale ale artistului (sau compune singur clipul, dacă piesa nu are videoclip).
-Reguli stricte:
-- Fiecare cadru: un singur plan, 4–8 s, o acțiune simplă, cameră care se mișcă lent. Descrie locul, lumina, culorile, mișcarea.
-- Fără text, litere, logo-uri în imagine. Fără fețe identificabile: oameni doar de la spate, în siluetă, mâini, pași, departe.
-- Nu descrie artistul și nu folosi nume de persoane reale.
-- Metafore vizuale ale versurilor și ale ideii (ex. „pașii te duc tot acolo” → pași pe asfalt ud, noaptea, aceeași stradă).
-- Paletă comună între cadre (dată în `paleta`), ca să pară din același clip.
-- Cadrele diferă între ele (loc / încadrare), dar spun aceeași poveste."""
+SHOTS_SYSTEM = """Ești regizorul unui videoclip vertical (TikTok / Reels) pentru o piesă. Gândește ca un director de imagine
+premiat, nu ca un generator de stock footage. Scrii câte un prompt în ENGLEZĂ pentru un generator video, pentru fiecare cadru.
 
+Fiecare cadru ilustrează VERSUL cântat exact în momentul lui (îl primești în `momente`), ca METAFORĂ VIZUALĂ concretă și
+surprinzătoare — nu ilustrare literală, nu clișeu (evită: om singur în ploaie pe stradă noaptea, fereastră cu picături,
+mers pe jos văzut din spate — cel mult o dată în tot clipul).
+
+Varietate OBLIGATORIE între cadre:
+- `tip_plan` diferit la fiecare cadru (cadru larg / detaliu / macro / interior / natură / obiect / lumină abstractă / aerian).
+- `loc` diferit la fiecare cadru (alt spațiu fizic: ex. bucătărie la 5 dimineața, peron gol, câmp cu ceață, lift, plajă iarna,
+  spălătorie automată, acoperiș, pădure, mașină parcată, sală de bal goală…).
+- `miscare_camera` variată (travelling lateral, dolly-in lent, cameră fixă, rotație, macro focus pull, plan-secvență din dronă…).
+- Ritm emoțional: cadrele urmează versurile, cu o progresie (început → tensiune → final), nu aceeași stare de 6 ori.
+
+Coerență: aceeași `paleta` de culoare și aceeași textură de film la toate cadrele, ca să pară din același videoclip.
+
+Reguli stricte (altfel cadrul e blocat de filtre):
+- Fără text, litere, logo-uri. Fără fețe identificabile: oamenii doar de la spate, în siluetă, mâini, picioare, departe, flu.
+- Fără artist, fără nume de persoane reale, fără branduri. Fără violență, sânge, arme, alcool, fumat, minori, nuditate.
+- Un singur plan continuu, 6 secunde, o acțiune simplă și clară. Descrie concret: subiect, acțiune, loc, lumină, culoare, lentilă, mișcare.
+Câmpurile `vers`, `metafora`, `loc`, `ce_arata` sunt în ROMÂNĂ (le vede echipa); doar `prompt` e în engleză."""
+
+_TIP = ["cadru larg", "detaliu", "macro", "interior", "natura", "obiect", "lumina abstracta", "aerian"]
 SHOTS_SCHEMA = {
     "type": "object", "additionalProperties": False, "required": ["paleta", "cadre"],
     "properties": {
         "paleta": {"type": "string"},
         "cadre": {"type": "array", "items": {
-            "type": "object", "additionalProperties": False, "required": ["prompt", "ce_arata"],
-            "properties": {"prompt": {"type": "string"}, "ce_arata": {"type": "string"}}}},
+            "type": "object", "additionalProperties": False,
+            "required": ["vers", "metafora", "tip_plan", "loc", "miscare_camera", "prompt", "ce_arata"],
+            "properties": {
+                "vers": {"type": "string"}, "metafora": {"type": "string"},
+                "tip_plan": {"type": "string", "enum": _TIP}, "loc": {"type": "string"},
+                "miscare_camera": {"type": "string"}, "prompt": {"type": "string"}, "ce_arata": {"type": "string"},
+            }}},
     },
 }
+CREATIVE_MODEL = os.getenv("LLM_CREATIVE_MODEL", "gpt-5.4")
+
+
+def _moments(words, n):
+    """Împarte versurile hook-ului în n momente egale ca timp: ce se cântă pe fiecare cadru."""
+    if not words:
+        return [""] * n
+    t0, t1 = words[0]["start_s"], words[-1]["end_s"]
+    step = (t1 - t0) / n
+    out = []
+    for k in range(n):
+        a, b = t0 + k * step, t0 + (k + 1) * step
+        out.append(" ".join(w["w"] for w in words if a <= (w["start_s"] + w["end_s"]) / 2 < b))
+    return out
 
 
 def shot_prompts(concept, words=None, idea=None, n=3, look_hint=None, only=False):
-    """Prompturile Veo (engleză) pentru n cadre + o descriere scurtă în română pentru fiecare."""
+    """Prompturile (engleză) pentru n cadre, câte unul pe moment din versuri, cu varietate verificată."""
     from llm import chat_json
+    moments = _moments(words or [], n)
     user = json.dumps({
         "concept": {k: concept.get(k) for k in ("template", "on_screen_text", "description")},
-        "idee_trend": idea, "versuri": " ".join(w["w"] for w in (words or []))[:500],
-        "aspect_videoclip": look_hint or "videoclip cinematic, apus portocaliu cald, interioare întunecate, ton melancolic",
+        "idee_trend": idea,
+        "momente": [{"cadru": k + 1, "vers_cantat": m} for k, m in enumerate(moments)],
+        "aspect_videoclip": look_hint or "cinematic, cald, melancolic, lumină de apus și albastru de noapte",
         "numar_cadre": n,
-        "mod": ("doar_ai: cadrele compun singure tot clipul, în ordine — o mini-poveste cu început, mijloc și final, "
-                "fără să se repete" if only else "mix: b-roll tăiat printre cadrele reale ale artistului"),
+        "mod": ("doar_ai: cadrele compun singure tot clipul, în ordine — o mini-poveste cu început, mijloc și final"
+                if only else "mix: b-roll tăiat printre cadrele reale ale artistului (care apare deja în videoclip)"),
     }, ensure_ascii=False)
 
+    def norm(x):
+        return " ".join(x.lower().replace(",", " ").split()[:3])
+
     def check(d):
-        return None if len(d["cadre"]) == n else f"Exact {n} cadre."
-    d = chat_json(SHOTS_SYSTEM, user, SHOTS_SCHEMA, name="cadre_veo", check=check)
-    return [{"prompt": f"{c['prompt'].strip()} Color palette: {d['paleta']}. {STYLE}", "ce_arata": c["ce_arata"]}
+        c = d["cadre"]
+        if len(c) != n:
+            return f"Exact {n} cadre."
+        tips = [x["tip_plan"] for x in c]
+        if len(set(tips)) < min(n, len(_TIP)):
+            return f"tip_plan trebuie să difere la fiecare cadru (ai: {tips})."
+        locs = [norm(x["loc"]) for x in c]
+        if len(set(locs)) < n:
+            return f"loc trebuie să fie diferit la fiecare cadru (ai: {[x['loc'] for x in c]})."
+        cliche = sum(1 for x in c if any(k in x["prompt"].lower() for k in ("rainy street", "wet street", "walking away", "from behind")))
+        if cliche > 1:
+            return "Prea multe clișee (stradă udă / mers din spate): cel mult un cadru de acest fel."
+        return None
+    d = chat_json(SHOTS_SYSTEM, user, SHOTS_SCHEMA, name="cadre_ai", check=check, model=CREATIVE_MODEL, retries=3)
+    return [{"prompt": f"{c['prompt'].strip()} Color palette: {d['paleta']}. {STYLE}",
+             "ce_arata": f"{c['ce_arata']} ({c['tip_plan']}, {c['loc']})", "vers": c["vers"]}
             for c in d["cadre"]]
 
 
@@ -274,7 +323,13 @@ def shots(prompts, work_dir, storage=None, track_id="misc", quality=None):
                         it.update(generate(it["prompt"], it["path"], quality=quality))
                         break
                     except Exception as e:  # noqa: BLE001
-                        if attempt == 2 or not any(k in str(e) for k in ("429", "RESOURCE_EXHAUSTED", "503", "UNAVAILABLE", "overloaded", "rate")):
+                        msg = str(e)
+                        if attempt < 2 and any(k in msg for k in ("filtered", "Prohibited Use", "SAFETY", "blocked")):
+                            # filtrul de siguranță: reîncercăm o dată cu o formulare mai „liniștită”
+                            it["prompt"] = ("Calm, peaceful, artistic scene, no people in frame. " +
+                                            it["prompt"].replace("person", "silhouette").replace("hand", "shadow"))
+                            continue
+                        if attempt == 2 or not any(k in msg for k in ("429", "RESOURCE_EXHAUSTED", "503", "UNAVAILABLE", "overloaded", "rate")):
                             raise
                         time.sleep(20 * (attempt + 1))
                 if storage:

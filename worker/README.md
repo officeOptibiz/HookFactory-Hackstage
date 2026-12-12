@@ -260,6 +260,8 @@ ca să pară din același clip). Clipul primește eticheta „Conținut generat 
 
 **Furnizor (automat):** **Veo** prin Google Cloud dacă e setat `VERTEX_API_KEY` (cheie API din Google Cloud → Credentials, legată de contul de serviciu; merge și când politica organizației interzice cheile JSON) sau `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION` (`us-central1`) și `GOOGLE_CREDENTIALS_JSON` (cheia JSON a unui cont de serviciu cu rolul „Agent Platform User” / `roles/aiplatform.user`) — Veo nu mai merge cu cheia din AI Studio; altfel **Gemini Omni Flash** cu `GEMINI_API_KEY` (testat: 6 s 1080×1920, ~1–2 min / cadru, ~0,10 $/s; cererile simultane sunt refuzate, deci se generează pe rând, cu reîncercări). `VIDEO_AI_PROVIDER=veo|omni` forțează unul. `/health` → `"video_ai": "veo" | "omni" | null`.
 
+**Prompturile:** le scrie `gpt-5.4` (`LLM_CREATIVE_MODEL`) ca regizor: **un cadru pe vers** (versul cântat exact în fereastra cadrului, ca metaforă vizuală), cu **varietate verificată în cod** (alt tip de plan, alt loc la fiecare cadru, cel mult un clișeu de tip „stradă udă / mers din spate”), aceeași paletă pentru coerență. Dacă filtrul de siguranță Google blochează un cadru, se reîncearcă automat cu o formulare mai calmă. **În modul „doar AI”, fiecare cadru apare o singură dată** (bucăți de ~dur/n secunde, tăiate pe beat).
+
 **Reguli (în prompt + negative prompt):** fără text în imagine, fără fețe identificabile (oameni doar din spate / siluete / mâini),
 fără artistul sau persoane reale, fără voce. Clipurile cu AI nu pleacă automat prin Buffer.
 

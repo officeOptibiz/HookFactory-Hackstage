@@ -557,19 +557,35 @@ def ai_windows(cuts, dur, n):
 
 
 def ai_only(inputs, filters, ai_shots, cuts, dur):
-    """Piesă fără videoclip: tot clipul din cadre AI, tăiate pe beat (fiecare cadru ~2–4 s, prin rotație)."""
+    """Piesă fără videoclip: tot clipul din cadre AI, tăiate pe beat. Fiecare cadru apare O SINGURĂ DATĂ
+    (o bucată de ~dur/n secunde); doar dacă materialul nu ajunge, un cadru revine cu altă porțiune."""
+    n = len(ai_shots)
+    shot_len = [max(1.0, probe_duration(p) - 0.4) for p in ai_shots]
+    target = dur / n
     segs, a = [], 0.0
     for c in cuts[1:]:
-        if c - a >= 2.0 or c == dur:
+        left = n - len(segs) - 1                        # câte bucăți mai trebuie după asta
+        if c == dur or (c - a >= target * 0.85 and left > 0 and dur - c >= 1.2 * left):
             segs.append((a, c))
             a = c
+    if a < dur:
+        segs.append((a, dur)) if not segs else segs.__setitem__(-1, (segs[-1][0], dur))
     labels = []
     for k, (a, b) in enumerate(segs):
-        shot = ai_shots[k % len(ai_shots)]
-        off = 0.3 + (k // len(ai_shots)) * 1.5                # la a doua trecere, altă bucată din cadru
-        inputs += ["-ss", f"{off:.3f}", "-t", f"{b - a:.3f}", "-i", str(shot)]
-        idx = inputs.count("-i") - 1
-        filters.append(f"[{idx}:v]{COVER},trim=duration={b - a:.3f},setpts=PTS-STARTPTS[q{k}]")
+        i = k % n
+        d = b - a
+        off = 0.3 + (k // n) * min(2.0, max(0.0, shot_len[i] - d))   # la o a doua trecere: altă porțiune
+        off = min(off, max(0.0, shot_len[i] - d))
+        src = ai_shots[i]
+        if d > shot_len[i]:                               # bucată mai lungă decât cadrul: îl încetinim puțin
+            inputs += ["-i", str(src)]
+            idx = inputs.count("-i") - 1
+            f = shot_len[i] / d
+            filters.append(f"[{idx}:v]{COVER},setpts=(PTS-STARTPTS)/{f:.4f},trim=duration={d:.3f},setpts=PTS-STARTPTS[q{k}]")
+        else:
+            inputs += ["-ss", f"{off:.3f}", "-t", f"{d:.3f}", "-i", str(src)]
+            idx = inputs.count("-i") - 1
+            filters.append(f"[{idx}:v]{COVER},trim=duration={d:.3f},setpts=PTS-STARTPTS[q{k}]")
         labels.append(f"[q{k}]")
     filters.append(f"{''.join(labels)}concat=n={len(labels)}:v=1:a=0,eq=saturation=1.05,vignette=PI/5[bg]")
     return "[bg]"
