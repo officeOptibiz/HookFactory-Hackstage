@@ -17,7 +17,7 @@ const AI_USD: Record<Exclude<ImageMode, "video">, number> = { mix: 1.8, only: 3.
 type Engine = "omni" | "seedance";
 const ENGINE: { v: Engine; label: string; hint: string; x: number }[] = [
   { v: "omni", label: "Gemini Omni Flash", hint: "~0,10 $/s la 1080p; planul-secvență din 2 bucăți (≤15 s + continuare)", x: 1 },
-  { v: "seedance", label: "Seedance 2.5", hint: "~0,47 $/s la 720p; planul-secvență dintr-o bucată (până la 30 s), mai rapid", x: 4.5 },
+  { v: "seedance", label: "Seedance 2.5", hint: "Higgsfield · ~0,26 $/s la 720p; planul-secvență dintr-o bucată (până la 30 s), mai rapid", x: 2.5 },
 ];
 const MIN_PER_CLIP: Record<ImageMode, number> = { video: 0.4, mix: 5, only: 12, secventa: 9 };
 

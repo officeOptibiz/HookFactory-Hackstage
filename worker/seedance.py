@@ -16,8 +16,10 @@ from pathlib import Path
 import requests
 
 RES = os.getenv("SEEDANCE_RESOLUTION", "720p")
-# prețuri publice fal.ai pentru Seedance 2.5 ($/s) — la Higgsfield costul real vine din /estimate (de obicei similar)
-USD_PER_S = {"480p": 0.2205, "720p": 0.473, "1080p": 1.164, "4k": 1.84}
+# prețuri Seedance 2.5 ($/s de video generat). Higgsfield: open.higgsfield.ai/models/bytedance/seedance-2.5 (dec. 2026)
+USD_PER_S_HF = {"480p": 0.1177, "720p": 0.2647, "1080p": 0.6518, "4k": 1.1052}
+USD_PER_S_FAL = {"480p": 0.2205, "720p": 0.473, "1080p": 1.164, "4k": 1.84}
+USD_PER_S = USD_PER_S_HF
 MAX_S = 30
 HF_API = "https://api.higgsfield.ai"
 FAL_QUEUE = "https://queue.fal.run"
@@ -62,7 +64,8 @@ def model_name():
 
 
 def usd_per_s():
-    return USD_PER_S.get(RES, USD_PER_S["720p"])
+    table = USD_PER_S_FAL if backend() == "fal" else USD_PER_S_HF
+    return table.get(RES, table["720p"])
 
 
 def _download(url, out):
