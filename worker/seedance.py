@@ -24,10 +24,14 @@ FAL_QUEUE = "https://queue.fal.run"
 
 
 def _hf_auth():
-    if os.getenv("HIGGSFIELD_KEY") and ":" in os.environ["HIGGSFIELD_KEY"]:
-        return os.environ["HIGGSFIELD_KEY"]
+    """Valoarea pentru „Authorization: Key …”: HIGGSFIELD_KEY așa cum o dă consola (o singură cheie sau „id:secret”),
+    sau HIGGSFIELD_API_KEY (+ HIGGSFIELD_API_SECRET, dacă există)."""
+    if os.getenv("HIGGSFIELD_KEY"):
+        return os.environ["HIGGSFIELD_KEY"].strip()
     k, s = os.getenv("HIGGSFIELD_API_KEY"), os.getenv("HIGGSFIELD_API_SECRET")
-    return f"{k}:{s}" if k and s else None
+    if k and s:
+        return f"{k.strip()}:{s.strip()}"
+    return k.strip() if k else None
 
 
 def _fal_key():
