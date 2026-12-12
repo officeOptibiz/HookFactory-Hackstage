@@ -1,3 +1,4 @@
+import { DeleteFailedClips } from "../../tracks/[id]/DeleteFailedClips";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -25,12 +26,15 @@ export default async function TrackClipsPage({ params }: Props) {
         <Stat k="Gata" v={String(ready)} color="var(--accent)" />
         <Stat k="În randare" v={String(rendering)} />
         <Stat k="De aprobat" v={String(pending)} />
+        {g.clips.some((c) => c.status === "DRAFT" && !c.video) ? (
+          <DeleteFailedClips trackId={g.trackId} count={g.clips.filter((c) => c.status === "DRAFT" && !c.video).length} />
+        ) : null}
         <Link href={`/tracks/${g.trackId}`} className="btn">Deschide piesa</Link>
       </PageHead>
       <AutoRefresh active={rendering > 0} />
 
       {g.clips.length ? (
-        <ClipGrid clips={g.clips} />
+        <ClipGrid clips={g.clips} canDelete />
       ) : (
         <section className="card stack" style={{ padding: 24, gap: 8 }}>
           <div className="body-text">Piesa nu are clipuri încă. Pornește randarea din pagina piesei.</div>
