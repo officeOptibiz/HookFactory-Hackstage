@@ -12,7 +12,8 @@ export type CampaignStatus = "DRAFT" | "QUEUED" | "GENERATING" | "READY" | "FAIL
 export type AspectRatio = "9:16" | "1:1" | "4:5" | "16:9";
 
 export type ArtistPhoto = { id: string; storage_key: string; url: string | null };
-export type Artist = { id: string; name: string; is_self: boolean; photos: ArtistPhoto[] };
+/** preset = artist fix (demo), owner_id NULL, poze doar din bucket: presets/<folder>/ */
+export type Artist = { id: string; name: string; is_self: boolean; preset: boolean; folder: string | null; photos: ArtistPhoto[] };
 
 export type CampaignAsset = { id: string; kind: "product" | "logo" | "output"; storage_key: string; url: string | null };
 export type Campaign = {
@@ -60,18 +61,23 @@ function toCampaign(r: CampaignRow): Campaign {
 export async function listArtists(): Promise<Artist[]> {
   if (dataMode === "mock") return [];
   const sb = await supabaseServer();
+  await sb.rpc("sync_preset_artist_photos"); // pozele puse din dashboard în presets/<slug>/
   const { data, error } = await sb
     .from("artists")
-    .select("id,name,is_self,artist_photos(id,storage_key,created_at)")
-    .order("is_self", { ascending: false })
+    .select("id,name,is_self,owner_id,slug,artist_photos(id,storage_key,created_at)")
     .order("created_at", { ascending: false });
   if (error) throw error;
-  const rows = (data ?? []) as { id: string; name: string; is_self: boolean; artist_photos: { id: string; storage_key: string }[] }[];
+  type Row = { id: string; name: string; is_self: boolean; owner_id: string | null; slug: string | null; artist_photos: { id: string; storage_key: string; created_at: string }[] };
+  const rank = (r: Row) => (r.owner_id === null ? 0 : r.is_self ? 1 : 2);
+  const rows = ((data ?? []) as Row[]).sort((a, b) => rank(a) - rank(b) || (a.owner_id === null ? a.name.localeCompare(b.name) : 0));
+  for (const r of rows) r.artist_photos.sort((a, b) => a.storage_key.localeCompare(b.storage_key));
   const urls = await sign(sb, rows.flatMap((r) => r.artist_photos.map((p) => p.storage_key)));
   return rows.map((r) => ({
     id: r.id,
     name: r.name,
     is_self: r.is_self,
+    preset: r.owner_id === null,
+    folder: r.owner_id === null && r.slug ? `presets/${r.slug}/` : null,
     photos: r.artist_photos.map((p) => ({ id: p.id, storage_key: p.storage_key, url: urls.get(p.storage_key) ?? null })),
   }));
 }

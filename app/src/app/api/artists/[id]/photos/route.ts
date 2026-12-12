@@ -18,6 +18,10 @@ export const POST = handle(async (req: Request, ctx: Ctx) => {
   if (!keys.length || keys.length > 30) throw new HttpError(400, "1-30 keys required");
   if (keys.some((k) => !k.startsWith(prefix) || k.includes(".."))) throw new HttpError(400, "key outside the artist folder");
 
+  const { data: a } = await sb.from("artists").select("owner_id").eq("id", id).maybeSingle();
+  if (!a) throw new HttpError(404, "artist not found");
+  if (a.owner_id !== user.id) throw new HttpError(403, "preset artists are read-only (photos come from the bucket)");
+
   const { data, error } = await sb
     .from("artist_photos")
     .insert(keys.map((storage_key) => ({ artist_id: id, owner_id: user.id, storage_key })))

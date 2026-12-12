@@ -279,10 +279,20 @@ export function CampaignForm({ artists }: { artists: Artist[] }) {
                       <span style={{ fontWeight: 500 }}>{a.name}{a.is_self ? " (tu)" : ""}</span>
                       <span className="sub" style={{ fontSize: 12 }}>{a.photos.length} poze</span>
                     </span>
+                    {a.preset ? <span className="pill pill-violet" style={{ marginLeft: 4 }}>Demo</span> : null}
                   </button>
                 ))}
               </div>
-              {artist ? (
+              {artist?.preset && !artist.photos.length ? (
+                <div className="sub" style={{ padding: "12px 14px", borderRadius: 10, border: "1px dashed var(--line-3)" }}>
+                  {artist.name} nu are încă poze. Se adaugă din Supabase, în bucketul <span className="mono">hookfactory-campaigns</span>, folderul{" "}
+                  <span className="mono">{artist.folder}</span>.
+                </div>
+              ) : null}
+              {artist?.preset && artist.photos.length ? (
+                <div className="sub">Artist presetat: pozele sunt fixe și nu se pot modifica de aici. Alege ce poze intră în campanie.</div>
+              ) : null}
+              {artist && artist.photos.length ? (
                 <>
                   <div className="row-between">
                     <span className="sub">{picked.size} din {artist.photos.length} poze alese</span>
