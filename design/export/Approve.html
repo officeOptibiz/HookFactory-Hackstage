@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aprobare clip pe mobil · Hook Factory</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0A0A0C}
+a{color:#C8FF2E}a:hover{color:#E4FF8A}
+button,textarea{font-family:inherit}
+</style>
+<style>dc-host>nav{height:auto!important;align-self:stretch}</style>
+<script src="assets/dc-runtime.js" defer></script>
+</head>
+<body>
+<div id="dc-root"></div>
+<template id="dc-tpl">
+
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #0A0A0C; color: #F2F2F5; font-family: Inter, system-ui, sans-serif; padding: 20px 18px 22px; display: flex; flex-direction: column; gap: 14px; overflow: hidden">
+
+<div style="display: flex; justify-content: space-between; align-items: center">
+<div style="display: flex; align-items: center; gap: 8px">
+<div style="width: 26px; height: 26px; border-radius: 7px; background: #C8FF2E; display: flex; align-items: center; justify-content: center">
+<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0A0A0C" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M3 12h2M7 7v10M11 4v16M15 8v8M19 11v2"></path></svg>
+</div>
+<span style="font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 15px">Hook Factory</span>
+</div>
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #FFB547; padding: 4px 8px; border: 1px solid #4A3A1C; border-radius: 999px">link expiră 47 min</span>
+</div>
+
+<div>
+<div style="font-size: 12px; color: #8E8E9A">Clip 1 din 3 · Midnight Signal</div>
+<h1 style="margin: 4px 0 0; font-family: 'Space Grotesk', sans-serif; font-size: 22px; font-weight: 700; letter-spacing: -0.02em">Karaoke · Hook 1 refren</h1>
+</div>
+
+<div style="position: relative; height: 410px; border-radius: 16px; overflow: hidden; background: #15131F; border: 1px solid #26262E">
+<div style="position: absolute; inset: 0; background: radial-gradient(120% 70% at 30% 20%, #2B2350 0%, #15131F 55%, #0B0B10 100%)"></div>
+<div style="position: absolute; left: -40px; top: 60px; width: 220px; height: 220px; border-radius: 50%; border: 1px solid #3B3270"></div>
+<div style="position: absolute; right: -60px; top: 150px; width: 260px; height: 260px; border-radius: 50%; border: 1px solid #2F2860"></div>
+<div style="position: absolute; top: 12px; left: 12px; font-family: 'JetBrains Mono', monospace; font-size: 10px; color: #B9B3E0; background: #0A0A0CB3; padding: 3px 7px; border-radius: 6px">9:16 · 17 s · watermark #R-0417</div>
+<div style="position: absolute; left: 20px; right: 20px; top: 170px; text-align: center; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 28px; line-height: 1.15; letter-spacing: -0.01em">
+<span style="color: #F2F2F5">Ține-mă </span><span style="color: #C8FF2E">aproape</span><br><span style="color: #6E6A86">până se aprind luminile</span>
+</div>
+<div style="position: absolute; left: 14px; right: 14px; bottom: 14px; display: flex; align-items: center; gap: 10px">
+<button type="button" aria-label="Redă clipul" style="width: 44px; height: 44px; border-radius: 50%; border: 0; background: #F2F2F5; display: flex; align-items: center; justify-content: center; flex: 0 0 44px">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="#0A0A0C" aria-hidden="true"><path d="M7 4l13 8-13 8z"></path></svg>
+</button>
+<div style="flex: 1; height: 4px; border-radius: 2px; background: #FFFFFF33"><div style="width: 34%; height: 4px; border-radius: 2px; background: #C8FF2E"></div></div>
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #D6D6DE">0:06</span>
+</div>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; color: #A3A3AE">
+<span style="padding: 4px 9px; border-radius: 999px; background: #16161B">#lyrics</span>
+<span style="padding: 4px 9px; border-radius: 999px; background: #16161B">#nouamuzica</span>
+<span style="padding: 4px 9px; border-radius: 999px; background: #16161B">TikTok + Reels</span>
+<span style="padding: 4px 9px; border-radius: 999px; background: #16161B; font-family: 'JetBrains Mono', monospace">$0.82</span>
+</div>
+
+<sc-if value="{{pending}}" hint-placeholder-val="{{ true }}">
+<label for="cm" style="font-size: 12px; color: #8E8E9A; margin-bottom: -8px">Comentariu (opțional)</label>
+<textarea id="cm" rows="2" placeholder="ex: scoate ultimul vers" style="resize: none; box-sizing: border-box; width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid #26262E; background: #111115; color: #F2F2F5; font-size: 14px"></textarea>
+<div style="display: flex; gap: 10px; margin-top: auto">
+<button type="button" onClick="{{reject}}" style="flex: 1; height: 52px; border-radius: 12px; border: 1px solid #4A2525; background: #1C1213; color: #FF8A8A; font-size: 15px; font-weight: 600">Respinge</button>
+<button type="button" onClick="{{approve}}" style="flex: 1.4; height: 52px; border-radius: 12px; border: 0; background: #C8FF2E; color: #0A0A0C; font-size: 15px; font-weight: 600">Aprobă</button>
+</div>
+</sc-if>
+
+<sc-if value="{{done}}" hint-placeholder-val="{{ false }}">
+<div style="margin-top: auto; padding: 16px; border-radius: 14px; background: {{doneBg}}; border: 1px solid {{doneBorder}}; display: flex; flex-direction: column; gap: 6px">
+<div style="font-family: 'Space Grotesk', sans-serif; font-size: 17px; font-weight: 600; color: {{doneColor}}">{{doneTitle}}</div>
+<div style="font-size: 13px; color: #C9C9D2; line-height: 1.45">{{doneText}}</div>
+<button type="button" onClick="{{undo}}" style="align-self: flex-start; margin-top: 4px; height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid #2E2E37; background: #131317; color: #F2F2F5; font-size: 13px">Anulează</button>
+</div>
+</sc-if>
+
+<div style="font-size: 11px; color: #7C7C88; text-align: center">Acțiunea ta intră în jurnalul de aprobări · semnat ca Andrei M. (A&amp;R)</div>
+</div>
+</template>
+<script type="text/x-dc" id="dc-logic" data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { s: 'pending' }; }
+  decide(s) { this.setState({ s }); }
+  renderVals() {
+    const s = this.state.s;
+    const ok = s === 'approved';
+    return {
+      pending: s === 'pending',
+      done: s !== 'pending',
+      doneBg: ok ? '#151A0A' : '#1C1213',
+      doneBorder: ok ? '#4C6114' : '#4A2525',
+      doneColor: ok ? '#C8FF2E' : '#FF8A8A',
+      doneTitle: ok ? 'Aprobat · programat în Buffer' : 'Respins',
+      doneText: ok ? 'Clipul intră în coada Buffer pentru vineri, 19:00. Link-ul temporar e doar pentru clip, nu pentru piesă.' : 'Clipul revine în DRAFT cu comentariul tău. Echipa primește notificare.',
+      approve: () => this.decide('approved'),
+      reject: () => this.decide('rejected'),
+      undo: () => this.decide('pending')
+    };
+  }
+}
+</script>
+</body>
+</html>

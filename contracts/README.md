@@ -10,7 +10,7 @@ Interfața dintre A (`/worker`), B (`/app`) și n8n (`/n8n`). **Se modifică doa
 | `db.sql` | tabelele Postgres |
 | `fixtures/` | date false, valide după scheme |
 
-Toate timpii sunt în secunde, absoluți (timpul piesei). Fișierele stau doar în bucket privat; între componente circulă `storage_key` sau link-uri semnate care expiră, niciodată URL-uri publice.
+Toate timpii sunt în secunde, absoluți (timpul piesei). Fișierele stau doar în bucket privat (Supabase `hookfactory-private`: `tracks/`, `assets/`, `clips/<track_id>/<clip_id>.mp4`, `previews/`); între componente circulă `storage_key` sau link-uri semnate care expiră, niciodată URL-uri publice.
 
 ## Stările unui clip
 

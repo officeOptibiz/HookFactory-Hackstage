@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<title>Setări</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0A0A0C}
+a{color:#C8FF2E;text-decoration:none}a:hover{color:#E4FF8A}
+button{font-family:inherit}
+</style>
+</helmet>
+<div style="min-height: 1080px; background: #0A0A0C; color: #F2F2F5; font-family: Inter, system-ui, sans-serif; font-size: 14px; display: flex; flex-wrap: wrap">
+<dc-import name="Sidebar" active="settings" hint-size="248px,1080px"></dc-import>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 28px 36px 48px; display: flex; flex-direction: column; gap: 24px">
+
+<header>
+<div style="font-size: 13px; color: #7C7C88">OptiBiz Label</div>
+<h1 style="margin: 6px 0 0; font-family: 'Space Grotesk', sans-serif; font-size: 36px; font-weight: 700; letter-spacing: -0.03em">Setări</h1>
+</header>
+
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 16px">
+
+<section style="padding: 22px; border-radius: 16px; background: #111115; border: 1px solid #1F1F26; display: flex; flex-direction: column; gap: 14px">
+<h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 18px; font-weight: 600">Unde rulează procesarea</h2>
+<div style="font-size: 13px; color: #A3A3AE; line-height: 1.5">Local pe Mac sau rezervă în cloud. Schimbi o singură variabilă de mediu dacă pică ceva.</div>
+<sc-for list="{{prov}}" as="p" hint-placeholder-count="4">
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid #1F1F26">
+<span style="display: flex; flex-direction: column; gap: 3px"><span style="font-weight: 500">{{p.name}}</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #8E8E9A">{{p.env}}</span></span>
+<span style="display: flex; padding: 3px; border-radius: 10px; background: #0A0A0C; border: 1px solid #26262E">
+<button type="button" onClick="{{p.toLocal}}" style="height: 34px; padding: 0 12px; border-radius: 7px; border: 0; background: {{p.lBg}}; color: {{p.lFg}}; font-size: 12px; font-weight: 600; cursor: pointer">{{p.local}}</button>
+<button type="button" onClick="{{p.toCloud}}" style="height: 34px; padding: 0 12px; border-radius: 7px; border: 0; background: {{p.cBg}}; color: {{p.cFg}}; font-size: 12px; font-weight: 600; cursor: pointer">{{p.cloud}}</button>
+</span>
+</div>
+</sc-for>
+</section>
+
+<section style="padding: 22px; border-radius: 16px; background: #111115; border: 1px solid #1F1F26; display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 18px; font-weight: 600">Integrări</h2>
+<sc-for list="{{ints}}" as="i" hint-placeholder-count="6">
+<div style="display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid #1F1F26">
+<span style="width: 36px; height: 36px; border-radius: 9px; background: #1B1B21; display: flex; align-items: center; justify-content: center; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 13px; color: #C9C9D2">{{i.ab}}</span>
+<span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 500">{{i.name}}</span><span style="font-size: 12px; color: #8E8E9A">{{i.note}}</span></span>
+<span style="font-size: 12px; padding: 3px 9px; border-radius: 999px; background: {{i.bg}}; color: {{i.fg}}">{{i.st}}</span>
+</div>
+</sc-for>
+</section>
+
+<section style="padding: 22px; border-radius: 16px; background: #111115; border: 1px solid #1F1F26; display: flex; flex-direction: column; gap: 14px">
+<h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 18px; font-weight: 600">Limite de cost</h2>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; justify-content: space-between"><span>Buget total</span><span style="font-family: 'JetBrains Mono', monospace">$12.40 / $100</span></div>
+<div style="height: 8px; border-radius: 4px; background: #1F1F26"><div style="width: 12%; height: 8px; border-radius: 4px; background: #C8FF2E"></div></div>
+</div>
+<div style="display: flex; justify-content: space-between; padding-top: 10px; border-top: 1px solid #1F1F26"><span>Veo 3 Fast · per fundal 8 s</span><span style="font-family: 'JetBrains Mono', monospace; color: #A3A3AE">$0.80</span></div>
+<div style="display: flex; justify-content: space-between; padding-top: 10px; border-top: 1px solid #1F1F26"><span>Limită Veo pe piesă</span><span style="font-family: 'JetBrains Mono', monospace">$5.00</span></div>
+<div style="display: flex; justify-content: space-between; padding-top: 10px; border-top: 1px solid #1F1F26"><span>Oprește generarea la</span><span style="font-family: 'JetBrains Mono', monospace">90% buget</span></div>
+</section>
+
+<section style="padding: 22px; border-radius: 16px; background: #111115; border: 1px solid #1F1F26; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; justify-content: space-between; align-items: center">
+<h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 18px; font-weight: 600">Echipă și roluri</h2>
+<button type="button" style="height: 36px; padding: 0 12px; border-radius: 9px; border: 1px solid #2E2E37; background: #16161B; color: #F2F2F5; font-size: 13px">Invită</button>
+</div>
+<sc-for list="{{team}}" as="m" hint-placeholder-count="4">
+<div style="display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid #1F1F26">
+<span style="width: 34px; height: 34px; border-radius: 50%; background: {{m.bg}}; color: #F2F2F5; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600">{{m.ini}}</span>
+<span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 500">{{m.name}}</span><span style="font-size: 12px; color: #8E8E9A">{{m.what}}</span></span>
+<span style="font-size: 12px; padding: 4px 10px; border-radius: 8px; border: 1px solid #26262E; color: #C9C9D2">{{m.role}}</span>
+</div>
+</sc-for>
+</section>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1080}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { mode: { t: 'local', d: 'local', a: 'local', r: 'local' } }; }
+  renderVals() {
+    const m = this.state.mode;
+    const P = [
+      { k: 't', name: 'Transcriere pe cuvânt', env: 'TRANSCRIBE_PROVIDER', local: 'mlx-whisper', cloud: 'OpenAI' },
+      { k: 'd', name: 'Separare voce', env: 'STEMS_PROVIDER', local: 'Demucs MPS', cloud: 'Replicate' },
+      { k: 'a', name: 'Watermark audio', env: 'WATERMARK_PROVIDER', local: 'AudioSeal', cloud: 'Railway' },
+      { k: 'r', name: 'Randare video', env: 'RENDER_PROVIDER', local: 'videotoolbox', cloud: 'Railway' }
+    ];
+    const prov = P.map(p => {
+      const loc = m[p.k] === 'local';
+      return { ...p, env: p.env + '=' + (loc ? 'local' : 'cloud'),
+        lBg: loc ? '#C8FF2E' : 'transparent', lFg: loc ? '#0A0A0C' : '#A3A3AE',
+        cBg: loc ? 'transparent' : '#9B8CFF', cFg: loc ? '#A3A3AE' : '#0A0A0C',
+        toLocal: () => this.setState({ mode: { ...m, [p.k]: 'local' } }),
+        toCloud: () => this.setState({ mode: { ...m, [p.k]: 'cloud' } }) };
+    });
+    const ok = ['#1E2A12', '#C8FF2E'], rez = ['#1B1B21', '#A3A3AE'];
+    const ints = [
+      { ab: 'BF', name: 'Buffer', note: 'GraphQL · TikTok + Instagram de test', st: 'Conectat', s: ok },
+      { ab: 'R2', name: 'Cloudflare R2', note: 'bucket privat · link-uri semnate', st: 'Conectat', s: ok },
+      { ab: 'G', name: 'Gemini + Veo 3 Fast', note: 'concepte + fundaluri', st: 'Conectat', s: ok },
+      { ab: 'n8n', name: 'n8n', note: 'orchestrare între etape', st: 'Conectat', s: ok },
+      { ab: 'RP', name: 'Replicate', note: 'Demucs prin API', st: 'Rezervă', s: rez },
+      { ab: 'OA', name: 'OpenAI / Groq', note: 'Whisper prin API', st: 'Rezervă', s: rez }
+    ].map(i => ({ ...i, bg: i.s[0], fg: i.s[1] }));
+    const team = [
+      { ini: 'R', name: 'Răzvan', what: 'aplicație, securitate, Buffer', role: 'Admin', bg: '#2B2350' },
+      { ini: 'A', name: 'Andrei M.', what: 'aprobă clipuri', role: 'Aprobator', bg: '#1A2230' },
+      { ini: 'IR', name: 'Ioana R.', what: 'manager artist', role: 'Comentator', bg: '#3A2218' },
+      { ini: 'S', name: 'Studio extern', what: 'acces revocat 11 dec', role: 'Fără acces', bg: '#2A1A1A' }
+    ];
+    return { prov, ints, team };
+  }
+}
+</script>
+</body>
+</html>

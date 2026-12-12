@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<title>Jurnal aprobări</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0A0A0C}
+a{color:#C8FF2E;text-decoration:none}a:hover{color:#E4FF8A}
+button{font-family:inherit}
+.t{border-collapse:separate;border-spacing:0;overflow:clip}
+.t th,.t td{border-bottom:1px solid #1F1F26;padding:13px 16px;text-align:left;vertical-align:middle}
+.t tbody tr:last-child th,.t tbody tr:last-child td{border-bottom:0}
+</style>
+</helmet>
+<div style="min-height: 1080px; background: #0A0A0C; color: #F2F2F5; font-family: Inter, system-ui, sans-serif; font-size: 14px; display: flex; flex-wrap: wrap">
+<dc-import name="Sidebar" active="journal" hint-size="248px,1080px"></dc-import>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 28px 36px 48px; display: flex; flex-direction: column; gap: 24px">
+<header style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px">
+<div>
+<div style="font-size: 13px; color: #7C7C88">Audit · nu se poate edita</div>
+<h1 style="margin: 6px 0 0; font-family: 'Space Grotesk', sans-serif; font-size: 36px; font-weight: 700; letter-spacing: -0.03em">Jurnal aprobări</h1>
+</div>
+<div style="display: flex; gap: 10px">
+<button type="button" style="height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid #2E2E37; background: #131317; color: #F2F2F5; font-size: 14px">Exportă CSV</button>
+<button type="button" style="height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid #2E2E37; background: #131317; color: #F2F2F5; font-size: 14px">Raport PDF semnat</button>
+</div>
+</header>
+
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px">
+<div style="padding: 16px; border-radius: 12px; background: #111115; border: 1px solid #1F1F26"><div style="font-size: 12px; color: #8E8E9A">Evenimente azi</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 22px; margin-top: 6px">9</div></div>
+<div style="padding: 16px; border-radius: 12px; background: #111115; border: 1px solid #1F1F26"><div style="font-size: 12px; color: #8E8E9A">Aprobate</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 22px; margin-top: 6px; color: #C8FF2E">1</div></div>
+<div style="padding: 16px; border-radius: 12px; background: #111115; border: 1px solid #1F1F26"><div style="font-size: 12px; color: #8E8E9A">Respinse</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 22px; margin-top: 6px; color: #FF8A8A">1</div></div>
+<div style="padding: 16px; border-radius: 12px; background: #111115; border: 1px solid #1F1F26"><div style="font-size: 12px; color: #8E8E9A">Link-uri active</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 22px; margin-top: 6px">2</div></div>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 6px; font-size: 13px">
+<span style="padding: 6px 12px; border-radius: 999px; background: #1B1B21; color: #F2F2F5">Toate</span>
+<span style="padding: 6px 12px; border-radius: 999px; color: #A3A3AE; border: 1px solid #26262E">Aprobări</span>
+<span style="padding: 6px 12px; border-radius: 999px; color: #A3A3AE; border: 1px solid #26262E">Link-uri</span>
+<span style="padding: 6px 12px; border-radius: 999px; color: #A3A3AE; border: 1px solid #26262E">Securitate</span>
+<span style="padding: 6px 12px; border-radius: 999px; color: #A3A3AE; border: 1px solid #26262E">Sistem</span>
+</div>
+
+<div style="overflow-x: auto; border: 1px solid #1F1F26; border-radius: 14px; background: #0F0F13">
+<table class="t" style="width: 100%; min-width: 900px; font-size: 14px">
+<thead>
+<tr style="font-size: 12px; color: #8E8E9A">
+<th scope="col" style="width: 11%; font-weight: 500">Ora</th>
+<th scope="col" style="width: 16%; font-weight: 500">Cine</th>
+<th scope="col" style="width: 16%; font-weight: 500">Acțiune</th>
+<th scope="col" style="width: 25%; font-weight: 500">Clip / piesă</th>
+<th scope="col" style="width: 12%; font-weight: 500">Link</th>
+<th scope="col" style="width: 20%; font-weight: 500">Dispozitiv</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="font-family: 'JetBrains Mono', monospace; color: #A3A3AE">12:47:03</td>
+<th scope="row" style="font-weight: 500"><span style="display: flex; flex-direction: column"><span>Andrei M.</span><span style="font-size: 12px; color: #8E8E9A; font-weight: 400">A&amp;R</span></span></th>
+<td><span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; padding: 3px 8px; border-radius: 999px; background: #1E2A12; color: #C8FF2E; white-space: nowrap">APPROVED</span></td>
+<td>Karaoke · Hook 1</td>
+<td style="font-family: 'JetBrains Mono', monospace; color: #C9C9D2">R-0417</td>
+<td style="color: #A3A3AE">iPhone · magic link</td>
+</tr>
+<tr>
+<td style="font-family: 'JetBrains Mono', monospace; color: #A3A3AE">12:44:51</td>
+<th scope="row" style="font-weight: 500"><span style="display: flex; flex-direction: column"><span>Ioana R.</span><span style="font-size: 12px; color: #8E8E9A; font-weight: 400">manager</span></span></th>
+<td><span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; padding: 3px 8px; border-radius: 999px; background: #221E3A; color: #B4AAFF; white-space: nowrap">COMENTARIU</span></td>
+<td>Karaoke · Hook 1</td>
+<td style="font-family: 'JetBrains Mono', monospace; color: #C9C9D2">R-0419</td>
+<td style="color: #A3A3AE">MacBook · web</td>
+</tr>
+<tr>
+<td style="font-family: 'JetBrains Mono', monospace; color: #A3A3AE">12:40:12</td>
+<th scope="row" style="font-weight: 500"><span style="display: flex; flex-direction: column"><span>Andrei M.</span><span style="font-size: 12px; color: #8E8E9A; font-weight: 400">A&amp;R</span></span></th>
+<td><span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; padding: 3px 8px; border-radius: 999px; background: #2A1A1A; color: #FF8A8A; white-space: nowrap">REJECTED</span></td>
+<td>POV · Hook 3</td>
+<td style="font-family: 'JetBrains Mono', monospace; color: #C9C9D2">R-0417</td>
+<td style="color: #A3A3AE">iPhone · magic link</td>
+</tr>
+<tr>
+<td style="font-family: 'JetBrains Mono', monospace; color: #A3A3AE">12:35:40</td>
+<th scope="row" style="font-weight: 500"><span style="display: flex; flex-direction: column"><span>Sistem</span><span style="font-size: 12px; color: #8E8E9A; font-weight: 400">worker</span></span></th>
+<td><span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; padding: 3px 8px; border-radius: 999px; background: #12262B; color: #3DE0FF; white-space: nowrap">RENDERED</span></td>
+<td>POV · Hook 1</td>
+<td style="font-family: 'JetBrains Mono', monospace; color: #C9C9D2">—</td>
+<td style="color: #A3A3AE">ffmpeg · local</td>
+</tr>
+<tr>
+<td style="font-family: 'JetBrains Mono', monospace; color: #A3A3AE">12:33:02</td>
+<th scope="row" style="font-weight: 500"><span style="display: flex; flex-direction: column"><span>Sistem</span><span style="font-size: 12px; color: #8E8E9A; font-weight: 400">n8n</span></span></th>
+<td><span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; padding: 3px 8px; border-radius: 999px; background: #221E3A; color: #9B8CFF; white-space: nowrap">SCHEDULED</span></td>
+<td>Karaoke · Hook 1 · v2</td>
+<td style="font-family: 'JetBrains Mono', monospace; color: #C9C9D2">—</td>
+<td style="color: #A3A3AE">Buffer API</td>
+</tr>
+<tr>
+<td style="font-family: 'JetBrains Mono', monospace; color: #A3A3AE">12:20:18</td>
+<th scope="row" style="font-weight: 500"><span style="display: flex; flex-direction: column"><span>Sistem</span><span style="font-size: 12px; color: #8E8E9A; font-weight: 400">AudioSeal</span></span></th>
+<td><span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; padding: 3px 8px; border-radius: 999px; background: #2A1A1A; color: #FF8A8A; white-space: nowrap">LEAK DETECTAT</span></td>
+<td>Midnight Signal (piesă)</td>
+<td style="font-family: 'JetBrains Mono', monospace; color: #C9C9D2">R-0422</td>
+<td style="color: #A3A3AE">upload manual</td>
+</tr>
+<tr>
+<td style="font-family: 'JetBrains Mono', monospace; color: #A3A3AE">12:20:19</td>
+<th scope="row" style="font-weight: 500"><span style="display: flex; flex-direction: column"><span>Sistem</span><span style="font-size: 12px; color: #8E8E9A; font-weight: 400">auto</span></span></th>
+<td><span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; padding: 3px 8px; border-radius: 999px; background: #2A2414; color: #FFB547; white-space: nowrap">LINK REVOCAT</span></td>
+<td>Midnight Signal (piesă)</td>
+<td style="font-family: 'JetBrains Mono', monospace; color: #C9C9D2">R-0422</td>
+<td style="color: #A3A3AE">politică</td>
+</tr>
+<tr>
+<td style="font-family: 'JetBrains Mono', monospace; color: #A3A3AE">11:58:44</td>
+<th scope="row" style="font-weight: 500"><span style="display: flex; flex-direction: column"><span>Răzvan</span><span style="font-size: 12px; color: #8E8E9A; font-weight: 400">admin</span></span></th>
+<td><span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; padding: 3px 8px; border-radius: 999px; background: #1B1B21; color: #C9C9D2; white-space: nowrap">LINK CREAT</span></td>
+<td>Midnight Signal (piesă)</td>
+<td style="font-family: 'JetBrains Mono', monospace; color: #C9C9D2">R-0419</td>
+<td style="color: #A3A3AE">MacBook · web</td>
+</tr>
+<tr>
+<td style="font-family: 'JetBrains Mono', monospace; color: #A3A3AE">11:52:10</td>
+<th scope="row" style="font-weight: 500"><span style="display: flex; flex-direction: column"><span>Răzvan</span><span style="font-size: 12px; color: #8E8E9A; font-weight: 400">admin</span></span></th>
+<td><span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; padding: 3px 8px; border-radius: 999px; background: #1B1B21; color: #C9C9D2; white-space: nowrap">UPLOAD</span></td>
+<td>Midnight Signal (piesă)</td>
+<td style="font-family: 'JetBrains Mono', monospace; color: #C9C9D2">—</td>
+<td style="color: #A3A3AE">MacBook · web</td>
+</tr>
+</tbody>
+</table>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1080}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

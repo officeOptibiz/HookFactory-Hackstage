@@ -36,6 +36,7 @@ pretrained_models/
 .DS_Store
 .idea/
 .vscode/
+*.tsbuildinfo
 
 # materiale artist (video, poze, versuri)
 worker/assets/

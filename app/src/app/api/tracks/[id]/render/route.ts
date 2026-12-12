@@ -1,0 +1,111 @@
+import { after, NextResponse } from "next/server";
+import { requireUser } from "@/lib/auth";
+import { dataMode, env } from "@/lib/env";
+import { handle, HttpError } from "@/lib/http";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 900;
+
+type Word = { w: string; start_s: number; end_s: number };
+type Segment = { id: string; start_s: number; end_s: number; words?: Word[] };
+type Analysis = { beats_s?: number[]; words?: Word[]; segments?: Segment[] };
+type ConceptRow = {
+  id: string; segment_id: string; template: string; on_screen_text: string;
+  description: string; hashtags: string[]; creator_brief: string | null;
+};
+
+const MAX_PER_CALL = 9;
+
+/**
+ * POST { concept_ids?: string[], subtitles?: "word" | "phrase" } -> 202 { clips: [...] }
+ * Without concept_ids: every concept of the track. For each concept, start_render()
+ * opens a clip in RENDERING; after the response the app calls the worker's POST /render
+ * one clip at a time (contracts/README.md) and records the result with finish_render().
+ * The worker uploads the mp4 to clips/<track_id>/<clip_id>.mp4 in the same bucket.
+ */
+export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: string }> }) => {
+  if (dataMode === "mock") throw new HttpError(503, "mock mode");
+  if (!env.workerUrl || !env.workerToken) throw new HttpError(503, "worker not configured (WORKER_URL / WORKER_TOKEN)");
+  const { id } = await ctx.params;
+  const { sb, user } = await requireUser();
+  const body = (await req.json().catch(() => ({}))) as { concept_ids?: unknown; subtitles?: unknown };
+  const subtitles = body.subtitles === "phrase" ? "phrase" : "word";
+
+  const { data: t } = await sb.from("tracks").select("id,owner_id,status,storage_key,analysis").eq("id", id).maybeSingle();
+  if (!t || t.owner_id !== user.id) throw new HttpError(404, "track not found");
+  if (t.status !== "ANALYZED") throw new HttpError(409, "track is not analyzed yet");
+  const analysis = (t.analysis ?? {}) as Analysis;
+
+  let q = sb.from("concepts").select("id,segment_id,template,on_screen_text,description,hashtags,creator_brief").eq("track_id", id).order("id");
+  if (Array.isArray(body.concept_ids) && body.concept_ids.length) q = q.in("id", body.concept_ids.filter((x) => typeof x === "string"));
+  const { data: concepts, error: cErr } = await q;
+  if (cErr) throw cErr;
+  if (!concepts?.length) throw new HttpError(404, "no concepts to render");
+
+  // Open the clips first, so the UI shows them in RENDERING right away.
+  const jobs: { clipId: string; concept: ConceptRow }[] = [];
+  for (const c of (concepts as ConceptRow[]).slice(0, MAX_PER_CALL)) {
+    const { data, error } = await sb.rpc("start_render", { p_track_id: id, p_concept_id: c.id, p_subtitles: subtitles });
+    if (error) {
+      if (error.code === "22023") continue; // already rendering
+      throw error;
+    }
+    jobs.push({ clipId: (data as { clip_id: string }).clip_id, concept: c });
+  }
+  if (!jobs.length) throw new HttpError(409, "these concepts are already rendering");
+
+  const bucket = sb.storage.from(env.storageBucket);
+  const ttl = Math.max(env.signedUrlTtl, 1800); // covers the whole queue
+
+  after(async () => {
+    const { data: audio } = await bucket.createSignedUrl(t.storage_key, ttl);
+    const { data: assets } = await sb.from("assets").select("storage_key").eq("track_id", id).order("created_at").limit(20);
+    const assetUrls: string[] = [];
+    for (const a of assets ?? []) {
+      const { data } = await bucket.createSignedUrl(a.storage_key, ttl);
+      if (data?.signedUrl) assetUrls.push(data.signedUrl);
+    }
+
+    for (const { clipId, concept } of jobs) {
+      try {
+        if (!audio?.signedUrl) throw new Error("audio file missing in storage");
+        const seg = (analysis.segments ?? []).find((s) => s.id === concept.segment_id);
+        if (!seg) throw new Error(`segment ${concept.segment_id} missing in analysis`);
+        const words = seg.words?.length
+          ? seg.words
+          : (analysis.words ?? []).filter((w) => w.start_s >= seg.start_s && w.end_s <= seg.end_s);
+
+        const res = await fetch(`${env.workerUrl.replace(/\/$/, "")}/render`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.workerToken}` },
+          body: JSON.stringify({
+            clip_id: clipId,
+            track_id: id,
+            audio_url: audio.signedUrl,
+            segment: { id: seg.id, start_s: seg.start_s, end_s: seg.end_s, words, beats_s: analysis.beats_s ?? null },
+            concept,
+            asset_urls: assetUrls,
+            subtitles,
+          }),
+          signal: AbortSignal.timeout(5 * 60 * 1000),
+        });
+        const out = (await res.json().catch(() => null)) as
+          | { storage_key?: string; duration_s?: number; render_ms?: number; cost_usd?: number; ai_generated_background?: boolean; detail?: string }
+          | null;
+        if (!res.ok || !out?.storage_key) throw new Error(`worker /render ${res.status}: ${out?.detail ?? "no storage_key"}`);
+
+        const { error } = await sb.rpc("finish_render", {
+          p_clip_id: clipId, p_ok: true, p_storage_key: out.storage_key,
+          p_duration_s: out.duration_s ?? null, p_render_ms: out.render_ms ?? null,
+          p_cost_usd: out.cost_usd ?? 0, p_ai_background: out.ai_generated_background ?? false,
+        });
+        if (error) throw error;
+      } catch (err) {
+        console.error("render failed", clipId, err);
+        await sb.rpc("finish_render", { p_clip_id: clipId, p_ok: false, p_error: err instanceof Error ? err.message : String(err) });
+      }
+    }
+  });
+
+  return NextResponse.json({ ok: true, clips: jobs.map((j) => ({ id: j.clipId, concept_id: j.concept.id })) }, { status: 202 });
+});
