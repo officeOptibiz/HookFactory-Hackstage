@@ -1,0 +1,40 @@
+"""Stocare clipuri: bucket privat (R2 / S3, variabilele S3_* din .env) sau, dacă S3_BUCKET lipsește, local în worker/media/."""
+import os
+import shutil
+from pathlib import Path
+
+LOCAL_ROOT = Path(__file__).resolve().parent / "media"
+
+
+def backend():
+    return "s3" if os.getenv("S3_BUCKET") else "local"
+
+
+def _client():
+    import boto3
+    return boto3.client(
+        "s3",
+        endpoint_url=os.getenv("S3_ENDPOINT") or None,
+        region_name=os.getenv("S3_REGION") or "auto",
+        aws_access_key_id=os.getenv("S3_ACCESS_KEY_ID"),
+        aws_secret_access_key=os.getenv("S3_SECRET_ACCESS_KEY"),
+    )
+
+
+def put(local_path, key, content_type="video/mp4"):
+    """Urcă fișierul; întoarce storage_key (niciodată un URL public)."""
+    if backend() == "s3":
+        _client().upload_file(str(local_path), os.environ["S3_BUCKET"], key, ExtraArgs={"ContentType": content_type})
+    else:
+        dest = local_path_for(key)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(local_path, dest)
+    return key
+
+
+def local_path_for(key):
+    """Calea locală pentru un storage_key; refuză chei care ies din worker/media/."""
+    p = (LOCAL_ROOT / key).resolve()
+    if LOCAL_ROOT.resolve() not in p.parents:
+        raise ValueError("storage_key invalid")
+    return p
