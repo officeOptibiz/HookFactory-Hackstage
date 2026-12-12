@@ -4,7 +4,7 @@ import { dataMode, env } from "@/lib/env";
 import { handle, HttpError } from "@/lib/http";
 import { applyHookEdit } from "@/lib/hooks";
 import { STALE_RENDER_MS } from "@/lib/live";
-import { AI_UNITS, aiBody, aiShotsJob, dbAiMode, isAiMode, type AiMode, type AiTrend } from "@/lib/ai-shots";
+import { AI_UNITS, aiBody, aiShotsJob, dbAiMode, isAiMode, signAiShots, type AiMode, type AiTrend } from "@/lib/ai-shots";
 import { cleanStyle, type ClipStyle } from "@/lib/style";
 
 export const dynamic = "force-dynamic";
@@ -125,11 +125,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
           );
           const shots = shotsOut.shots.map((x) => ({ storage_key: x.storage_key, ce_arata: x.ce_arata ?? null }));
           await sb.rpc("set_clip_ai", { p_clip_id: clipId, p_phase: "render", p_shots: shots });
-          const urls: string[] = [];
-          for (const x of shots) {
-            const { data } = await bucket.createSignedUrl(x.storage_key, 1800);
-            if (data?.signedUrl) urls.push(data.signedUrl);
-          }
+          const urls = await signAiShots(id, shots.map((x) => x.storage_key));
           if (!urls.length) throw new Error("cadrele AI lipsesc din stocare");
           ai = { urls, cost: Number(shotsOut.cost_usd ?? 0) };
         }
