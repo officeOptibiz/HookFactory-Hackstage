@@ -168,7 +168,7 @@ class RenderRequest(BaseModel):
     # (materialele se ignoră; implicit 6 cadre, ca să nu se repete). Fără asset_urls → tot clipul din AI.
     ai_shot_urls: list[str] = Field(default_factory=list)
     ai_visuals: Optional[dict] = None
-    ai_mode: Optional[Literal["mix", "only"]] = None   # pentru ai_shot_urls (altfel ai_visuals.mode)
+    ai_mode: Optional[Literal["mix", "only", "secventa"]] = None   # pentru ai_shot_urls (altfel ai_visuals.mode)
 
 
 @app.post("/render", dependencies=[Depends(auth)])
@@ -188,10 +188,11 @@ def render_endpoint(req: RenderRequest):
         ai_paths, ai_cost, ai_meta = [cached_download(u, MAX_ASSET_BYTES) for u in req.ai_shot_urls], 0.0, []
         if not ai_paths and req.ai_visuals:
             ai_meta, ai_cost = make_ai_shots(req.track_id, req.concept, req.segment.model_dump().get("words"),
-                                             req.ai_visuals, work)
+                                             {**req.ai_visuals,
+                                              "duration_s": req.segment.end_s - req.segment.start_s}, work)
             ai_paths = [m["path"] for m in ai_meta]
         mode = req.ai_mode or (req.ai_visuals or {}).get("mode") or "mix"
-        if ai_paths and mode == "only":
+        if ai_paths and mode in ("only", "secventa"):
             assets = []                      # doar AI: fără cadrele din videoclip / poze
         t1 = time.perf_counter()
         out = work / f"{req.clip_id}.mp4"
@@ -228,8 +229,14 @@ def make_ai_shots(track_id, concept, words, spec, work):
         raise HTTPException(400, "cadre AI cerute, dar worker-ul nu are GEMINI_API_KEY")
     n = max(1, min(8, int(spec.get("n") or (6 if spec.get("mode") == "only" else 3))))
     try:
+        if spec.get("mode") == "secventa":      # un singur plan continuu pe tot hook-ul, fără tăieturi
+            ws = words or []
+            dur = spec.get("duration_s") or ((ws[-1]["end_s"] - ws[0]["start_s"]) if ws else 20)
+            seq = veo.sequence_prompt(concept, ws, dur, spec.get("idea"), spec.get("look_hint"),
+                                      spec.get("song"), spec.get("trend"))
+            return veo.sequence_shot(seq, Path(work) / "ai", storage, track_id)
         prompts = veo.shot_prompts(concept, words, spec.get("idea"), n, spec.get("look_hint"),
-                                   only=spec.get("mode") == "only")
+                                   only=spec.get("mode") == "only", song=spec.get("song"), trend=spec.get("trend"))
         ok, cost = veo.shots(prompts, Path(work) / "ai", storage, track_id, spec.get("quality"))
     except RuntimeError as e:
         raise HTTPException(502, f"cadrele AI au eșuat: {e}") from None
@@ -244,7 +251,11 @@ class AiShotsRequest(BaseModel):
     n: int = Field(default=3, ge=1, le=8)    # „doar AI”: 6 recomandat
     look_hint: Optional[str] = None
     quality: Optional[Literal["best", "fast", "lite"]] = None
-    mode: Literal["mix", "only"] = "mix"
+    mode: Literal["mix", "only", "secventa"] = "mix"
+    # context pentru regizorul AI (recomandat): {"title", "artist", "versuri": <tot textul piesei>, "tempo_bpm",
+    # "kind": "chorus"|..., "energy": 0–1}; și trendul ales: {"nume", "format", "idee"} (de la /trends)
+    song: Optional[dict] = None
+    trend: Optional[dict] = None
 
 
 @app.post("/ai-shots", dependencies=[Depends(auth)])
@@ -256,7 +267,8 @@ def ai_shots_endpoint(req: AiShotsRequest):
     try:
         t0 = time.perf_counter()
         ok, cost = make_ai_shots(req.track_id, req.concept, [w.model_dump() for w in req.words],
-                                 {"n": req.n, "idea": req.idea, "look_hint": req.look_hint, "quality": req.quality, "mode": req.mode}, work)
+                                 {"n": req.n, "idea": req.idea, "look_hint": req.look_hint, "quality": req.quality, "mode": req.mode,
+                                  "song": req.song, "trend": req.trend}, work)
         print(f"ai-shots {req.track_id}: {len(ok)} cadre, ~{cost} $, {int(time.perf_counter() - t0)} s", flush=True)
     finally:
         shutil.rmtree(work, ignore_errors=True)
