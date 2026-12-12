@@ -13,6 +13,7 @@ import { RenderButton } from "./RenderButton";
 import { RenderLauncher } from "./RenderLauncher";
 import { RenderPanel } from "./RenderPanel";
 import { TrendsPanel } from "./TrendsPanel";
+import { TeaserPanel } from "./TeaserPanel";
 import { ReleaseToggle } from "./ReleaseToggle";
 import { TrackActions } from "./TrackActions";
 
@@ -109,6 +110,8 @@ export default async function WorkspacePage({ params }: Props) {
       ) : null}
 
       {ws.owned ? <AssetsPanel trackId={ws.trackId} count={ws.assetCount} /> : null}
+
+      {ws.owned && ws.status === "ANALYZED" ? <TeaserPanel trackId={ws.trackId} artist={ws.artistName} /> : null}
 
       {ws.status === "ANALYZED" && ws.hooks.length && (ws.owned || ws.trends) ? (
         <TrendsPanel trackId={ws.trackId} initial={ws.trends} at={ws.trendsAt} hooks={ws.hooks} conceptState={ws.conceptState} canRender={ws.owned} />
