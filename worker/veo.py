@@ -52,9 +52,15 @@ OMNI_USD_PER_S = {"360p": 0.023, "720p": 0.07, "1080p": 0.104, "4k": 0.209}
 _tl = threading.local()
 
 
-def use(engine):
-    """Motorul pentru firul curent (o cerere): omni | seedance | veo | None = implicit."""
+def use(engine, refs=None):
+    """Motorul pentru firul curent (o cerere): omni | seedance | veo | None = implicit. `refs`: poze ale artistului
+    (URL-uri semnate) ca referință — doar Seedance (reference-to-video)."""
     _tl.engine = engine if engine in ("omni", "seedance", "veo") else None
+    _tl.refs = list(refs or [])[:9] if _tl.engine == "seedance" else []
+
+
+def _refs():
+    return getattr(_tl, "refs", None) or []
 
 
 def provider():
@@ -147,9 +153,11 @@ def model(quality=None):
     """VEO_MODEL sau modelul ales pentru nivelul de calitate (best implicit)."""
     if provider() == "omni":
         return OMNI_MODEL
-    if provider() == "seedance":
+    if provider() == "seedance":               # în nume intră și referințele → cache separat
+        import hashlib as _h
         import seedance
-        return seedance.MODEL
+        refs = "|".join(u.split("?")[0] for u in _refs())
+        return seedance.MODEL + (f"+ref{_h.sha256(refs.encode()).hexdigest()[:8]}" if refs else "")
     if os.getenv("VEO_MODEL"):
         return os.environ["VEO_MODEL"]
     q = quality or QUALITY
@@ -281,7 +289,7 @@ def generate(prompt, out, seconds=SECONDS, timeout=480, quality=None):
         return omni_generate(prompt, out, seconds)
     if provider() == "seedance":
         import seedance
-        return seedance.generate(prompt, out, seconds)
+        return seedance.generate(prompt, out, seconds, ref_urls=_refs() or None)
     client = _client()
     q = quality or QUALITY
     names = [os.environ["VEO_MODEL"]] if os.getenv("VEO_MODEL") else \
@@ -357,10 +365,10 @@ def shots(prompts, work_dir, storage=None, track_id="misc", quality=None):
     if todo:
         _budget(len(todo))
 
-        eng = getattr(_tl, "engine", None)
+        eng, refs = getattr(_tl, "engine", None), _refs()
 
         def one(it):
-            use(eng)                              # firele din pool nu moștenesc motorul cererii
+            use(eng, refs)                              # firele din pool nu moștenesc motorul cererii
             try:
                 for attempt in range(3):          # limită de rată / supraîncărcare → reîncercăm
                     try:
@@ -516,7 +524,7 @@ def sequence_shot(seq, work_dir, storage=None, track_id="misc"):
         import seedance
         prompt = seq["inceput"] + (" Then, in the same continuous take: " + seq["continuare"]
                                    if seq["secunde"][1] == 0 and seq.get("continuare") else "")
-        info = seedance.generate(prompt, path, seconds=sum(seq["secunde"]))
+        info = seedance.generate(prompt, path, seconds=sum(seq["secunde"]), ref_urls=_refs() or None)
         info["mod_continuare"] = None
     else:
         info = omni_sequence(seq, path)

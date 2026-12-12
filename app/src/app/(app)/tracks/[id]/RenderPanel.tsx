@@ -69,6 +69,7 @@ function Panel({ trackId, concepts, hooks, conceptState, assetCount, preset }: {
   const setImage = (v: ImageMode) => { setImageRaw(v); setPlan(null); };
   const [engine, setEngineRaw] = useState<Engine>("omni");
   const setEngine = (v: Engine) => { setEngineRaw(v); setPlan(null); };
+  const [artistRef, setArtistRef] = useState(false);
   const anyDone = preset.kind !== "trend" && picked.some((id) => conceptState[id] === "done");
   const [lookMode, setLookMode] = useState<"last" | "custom">(anyDone ? "last" : "custom");
   const [style, setStyle] = useState<ClipStyle>({});
@@ -153,6 +154,7 @@ function Panel({ trackId, concepts, hooks, conceptState, assetCount, preset }: {
           ...(idea ? { idea } : {}),
           ...(lookMode === "custom" ? { style } : {}),
           ...(image !== "video" ? { image, engine } : {}),
+          ...(image !== "video" && engine === "seedance" && artistRef ? { artist_ref: true } : {}),
           ...(image !== "video" && trendInfo ? { trend: trendInfo } : {}),
           ...(image !== "video" && plan && n === 1 ? { plan: plan.secventa ? { secventa: plan.secventa } : { cadre: plan.cadre } } : {}),
         }),
@@ -240,6 +242,12 @@ function Panel({ trackId, concepts, hooks, conceptState, assetCount, preset }: {
                 ))}
               </div>
               <div className="c-muted" style={{ fontSize: 12 }}>{ENGINE.find((o) => o.v === engine)!.hint}.</div>
+              {engine === "seedance" && assetCount > 0 ? (
+                <label className="wrap" style={{ gap: 6, fontSize: 13, alignItems: "center" }}>
+                  <input type="checkbox" checked={artistRef} onChange={(e) => setArtistRef(e.target.checked)} />
+                  Artistul în cadre (din pozele încărcate, cu acordul lui)
+                </label>
+              ) : null}
             </div>
           ) : null}
           {image !== "video" ? (

@@ -295,14 +295,15 @@ POST /ai-shots
 ```
 Răspunsul `/render` cu cadre AI are în plus `ai_shots` (ce arată fiecare) și `ai_windows` (secundele în care apar), iar `cost_usd` = estimarea Veo.
 
-## Al doilea motor video: Seedance 2.5 (prin fal.ai)
+## Al doilea motor video: Seedance 2.5 (prin Higgsfield sau fal.ai)
 
-`"engine": "seedance"` la `/ai-plan`, `/ai-shots` (și în `ai_visuals` la `/render`); implicit rămâne Omni (`VIDEO_AI_PROVIDER`). Cheia: `FAL_KEY` (dashboard fal.ai, instant). Model: `SEEDANCE_MODEL` (implicit `bytedance/seedance-2.5/us/text-to-video`; mai ieftin: `bytedance/seedance-2.5/flash/text-to-video`), rezoluție `SEEDANCE_RESOLUTION` (implicit `720p`). Sunetul generat e oprit, peste clip punem piesa.
+`"engine": "seedance"` la `/ai-plan`, `/ai-shots` (și în `ai_visuals` la `/render`); implicit rămâne Omni (`VIDEO_AI_PROVIDER`).
 
-- **Plan-secvență:** Seedance face până la 30 s dintr-o singură generare → fără continuare, fără lipituri (`secunde: [22, 0]`).
-- **Cost (prețuri fal.ai, $/s):** 480p 0,22 · 720p 0,47 · 1080p 1,16; Flash 480p 0,13 · 720p 0,30. Un plan-secvență de 22 s la 720p ≈ 10,4 $ (Omni 1080p ≈ 2,3 $). `/ai-plan` întoarce costul (`cost_estimat_usd`) și `motor`.
-- Cadrele se generează în paralel (3), cache în bucket ca la Omni (hash cu numele modelului).
-- `/health` → `"seedance": true|false`.
+- **Furnizor:** **Higgsfield** (ales de noi) cu `HIGGSFIELD_API_KEY` + `HIGGSFIELD_API_SECRET` (din console.higgsfield.ai; sau `HIGGSFIELD_KEY="id:secret"`), endpoint-uri `bytedance/seedance-2.5/text-to-video` / `reference-to-video`; rezervă **fal.ai** cu `FAL_KEY`. `SEEDANCE_BACKEND=higgsfield|fal` forțează unul; altfel primul cu cheie (Higgsfield întâi). Rezoluție `SEEDANCE_RESOLUTION` (implicit `720p`). Sunetul generat e oprit, peste clip punem piesa.
+- **Artistul în cadre:** `"ref_image_urls": [<poze semnate, max 9>]` → `reference-to-video`: artistul din poze devine personajul principal (doar cu acordul lui). În app: bifa „Artistul în cadre” (primele 3 poze încărcate la materiale). Cache separat (hash-ul referințelor intră în numele modelului).
+- **Plan-secvență:** până la 30 s dintr-o singură generare → fără continuare, fără lipituri (`secunde: [22, 0]`).
+- **Cost:** ~0,47 $/s la 720p (prețurile fal.ai; la Higgsfield costul exact: `POST https://api.higgsfield.ai/estimate/<endpoint>` cu același corp). Un plan-secvență de 22 s la 720p ≈ 10 $ (Omni 1080p ≈ 2,3 $). Generările eșuate / blocate nu se plătesc.
+- Cadrele se generează în paralel (3). `/health` → `"seedance": "higgsfield" | "fal" | null`.
 
 ## AI Twin (HeyGen API v3): `POST /teaser-script`, `POST /twin`
 

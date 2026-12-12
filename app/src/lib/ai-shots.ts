@@ -25,7 +25,7 @@ export const isAiMode = (x: unknown): x is AiMode => x === "mix" || x === "only"
 
 export function aiBody(o: {
   trackId: string; title?: string | null; artist?: string | null; analysis: Analysis; seg: Seg;
-  concept: unknown; mode: AiMode; idea?: string | null; trend?: AiTrend | null; plan?: unknown; engine?: AiEngine | null;
+  concept: unknown; mode: AiMode; idea?: string | null; trend?: AiTrend | null; plan?: unknown; engine?: AiEngine | null; refImages?: string[];
 }) {
   const versuri = (o.analysis.words ?? []).map((w) => w.w).join(" ").slice(0, 6000);
   return {
@@ -43,6 +43,7 @@ export function aiBody(o: {
     trend: o.trend ?? null,
     ...(o.plan ? { plan: o.plan } : {}),
     ...(o.engine ? { engine: o.engine } : {}),
+    ...(o.engine === "seedance" && o.refImages?.length ? { ref_image_urls: o.refImages.slice(0, 9) } : {}),
   };
 }
 

@@ -116,7 +116,7 @@ def health():
         "storage": storage.check(),
         "video_encoder": renderer.video_encoder(), "cpus": os.cpu_count(), "cpu_limit": renderer.cpu_limit(),
         "video_ai": __import__("veo").provider(),
-        "seedance": __import__("seedance").available(),
+        "seedance": __import__("seedance").backend() if __import__("seedance").available() else None,
         "twin": "heygen" if __import__("twin").available() else None,
         "trends": "apify" if os.getenv("APIFY_TOKEN") else "example",
     }}
@@ -231,7 +231,7 @@ def render_endpoint(req: RenderRequest):
 def make_ai_shots(track_id, concept, words, spec, work):
     """Prompturi (LLM) + cadre Veo (cache în bucket `ai/`). Întoarce ([{path, storage_key, prompt, ce_arata}], cost_usd)."""
     import veo
-    veo.use(spec.get("engine"))
+    veo.use(spec.get("engine"), spec.get("ref_image_urls"))
     if not veo.available():
         raise HTTPException(400, f"cadre AI cerute, dar worker-ul nu are cheia pentru {veo.provider() or 'video AI'}"
                                  " (GEMINI_API_KEY / FAL_KEY)")
@@ -251,7 +251,7 @@ def make_ai_shots(track_id, concept, words, spec, work):
 def ai_plan_of(concept, words, spec):
     """Doar LLM-ul (cenți): ce a înțeles regizorul AI + cadrele / planul-secvență, fără să genereze video."""
     import veo
-    veo.use(spec.get("engine"))
+    veo.use(spec.get("engine"), spec.get("ref_image_urls"))
     mode = spec.get("mode") or "mix"
     ws = words or []
     if mode == "secventa":
@@ -279,6 +279,8 @@ class AiShotsRequest(BaseModel):
     mode: Literal["mix", "only", "secventa"] = "mix"
     # motorul video: omni (Gemini Omni Flash) | seedance (Seedance 2.5 prin fal.ai, FAL_KEY); implicit VIDEO_AI_PROVIDER
     engine: Optional[Literal["omni", "seedance"]] = None
+    # doar Seedance: poze ale artistului (URL-uri semnate, max 9) → artistul apare în cadre (reference-to-video)
+    ref_image_urls: Optional[list[str]] = None
     # context pentru regizorul AI (recomandat): {"title", "artist", "versuri": <tot textul piesei>, "tempo_bpm",
     # "kind": "chorus"|..., "energy": 0–1}; și trendul ales: {"nume", "format", "idee"} (de la /trends)
     song: Optional[dict] = None
@@ -294,7 +296,7 @@ class AiShotsRequest(BaseModel):
 def _spec(req):
     return {"n": req.n, "idea": req.idea, "look_hint": req.look_hint, "quality": req.quality, "mode": req.mode,
             "song": req.song, "trend": req.trend, "duration_s": req.duration_s, "plan": req.plan,
-            "engine": req.engine}
+            "engine": req.engine, "ref_image_urls": req.ref_image_urls}
 
 
 @app.post("/ai-plan", dependencies=[Depends(auth)])
@@ -302,7 +304,7 @@ def ai_plan_endpoint(req: AiShotsRequest):
     """Propunerea regizorului AI, FĂRĂ generare video (doar LLM, ~20–40 s, cenți): ce a înțeles din piesă, cadrele
     (sau planul-secvență), costul și timpul estimate. Utilizatorul o editează, apoi /ai-shots cu `plan`."""
     import veo
-    veo.use(req.engine)
+    veo.use(req.engine, req.ref_image_urls)
     if not veo.available():
         raise HTTPException(400, f"worker-ul nu are cheia pentru {veo.provider() or 'video AI'} (GEMINI_API_KEY / FAL_KEY)")
     try:
@@ -361,10 +363,11 @@ def ai_shots_endpoint(req: AiShotsRequest):
     if not req.background:
         return _run_ai_shots(req)
     import veo
-    veo.use(req.engine)
+    veo.use(req.engine, req.ref_image_urls)
     if not veo.available():
         raise HTTPException(400, f"worker-ul nu are cheia pentru {veo.provider() or 'video AI'} (GEMINI_API_KEY / FAL_KEY)")
-    key = hashlib.sha256(req.model_dump_json(exclude={"background"}).encode()).hexdigest()[:20]
+    key = hashlib.sha256(req.model_dump_json(exclude={"background", "ref_image_urls"}).encode() +
+                         "|".join(u.split("?")[0] for u in req.ref_image_urls or []).encode()).hexdigest()[:20]
     with _JOBS_LOCK:
         for jid, j in JOBS.items():         # aceeași cerere, încă în lucru sau reușită în ultima oră → același job
             if j["key"] == key and (j["status"] == "running" or

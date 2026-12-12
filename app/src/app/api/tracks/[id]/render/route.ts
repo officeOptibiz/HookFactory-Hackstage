@@ -39,12 +39,13 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   if (!env.workerUrl || !env.workerToken) throw new HttpError(503, "worker not configured (WORKER_URL / WORKER_TOKEN)");
   const { id } = await ctx.params;
   const { sb, user } = await requireUser();
-  const body = (await req.json().catch(() => ({}))) as { concept_ids?: unknown; subtitles?: unknown; style?: unknown; image?: unknown; idea?: unknown; trend?: unknown; plan?: unknown; engine?: unknown };
+  const body = (await req.json().catch(() => ({}))) as { concept_ids?: unknown; subtitles?: unknown; style?: unknown; image?: unknown; idea?: unknown; trend?: unknown; plan?: unknown; engine?: unknown; artist_ref?: unknown };
   const subtitles = body.subtitles === "phrase" ? "phrase" : "word";
   const aiMode: AiMode | null = isAiMode(body.image) ? body.image : null;
   const idea = typeof body.idea === "string" && body.idea.trim() ? body.idea.trim().slice(0, 500) : null;
   const trend = body.trend && typeof body.trend === "object" ? (body.trend as AiTrend) : null;
   const engine = isAiEngine(body.engine) ? body.engine : null;
+  const artistRef = engine === "seedance" && body.artist_ref === true;
   const plan = body.plan && typeof body.plan === "object" ? body.plan : null;
 
   const { data: t } = await sb.from("tracks").select("id,owner_id,title,artist,status,storage_key,analysis,hook_edits").eq("id", id).maybeSingle();
@@ -105,6 +106,15 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
       const { data } = await bucket.createSignedUrl(a.storage_key, ttl);
       if (data?.signedUrl) assetUrls.push(data.signedUrl);
     }
+    // Seedance: the artist's photos as reference images, so the artist appears in the AI shots.
+    const refImages: string[] = [];
+    if (artistRef) {
+      const { data: imgs } = await sb.from("assets").select("storage_key").eq("track_id", id).eq("kind", "image").order("created_at").limit(3);
+      for (const a of imgs ?? []) {
+        const { data } = await bucket.createSignedUrl(a.storage_key, ttl);
+        if (data?.signedUrl) refImages.push(data.signedUrl);
+      }
+    }
 
     for (const { clipId, concept, style } of jobs) {
       try {
@@ -121,7 +131,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
         let ai: { urls: string[]; cost: number } | null = null;
         if (aiMode) {
           const shotsOut = await aiShotsJob(
-            aiBody({ trackId: id, title: t.title, artist: t.artist, analysis, seg, concept, mode: aiMode, idea, trend, plan, engine }),
+            aiBody({ trackId: id, title: t.title, artist: t.artist, analysis, seg, concept, mode: aiMode, idea, trend, plan, engine, refImages }),
             () => sb.rpc("set_clip_ai", { p_clip_id: clipId, p_phase: "shots" }),
           );
           const shots = shotsOut.shots.map((x) => ({ storage_key: x.storage_key, ce_arata: x.ce_arata ?? null }));
