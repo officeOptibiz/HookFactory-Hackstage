@@ -294,3 +294,22 @@ POST /ai-shots
     "shots": [ { "storage_key": "ai/trk_1/ab12….mp4", "prompt": "...", "ce_arata": "Picioare desculțe pe asfalt ud la apus", "cached": false } ] }
 ```
 Răspunsul `/render` cu cadre AI are în plus `ai_shots` (ce arată fiecare) și `ai_windows` (secundele în care apar), iar `cost_usd` = estimarea Veo.
+
+## Al doilea motor video: Seedance 2.5 (prin fal.ai)
+
+`"engine": "seedance"` la `/ai-plan`, `/ai-shots` (și în `ai_visuals` la `/render`); implicit rămâne Omni (`VIDEO_AI_PROVIDER`). Cheia: `FAL_KEY` (dashboard fal.ai, instant). Model: `SEEDANCE_MODEL` (implicit `bytedance/seedance-2.5/us/text-to-video`; mai ieftin: `bytedance/seedance-2.5/flash/text-to-video`), rezoluție `SEEDANCE_RESOLUTION` (implicit `720p`). Sunetul generat e oprit, peste clip punem piesa.
+
+- **Plan-secvență:** Seedance face până la 30 s dintr-o singură generare → fără continuare, fără lipituri (`secunde: [22, 0]`).
+- **Cost (prețuri fal.ai, $/s):** 480p 0,22 · 720p 0,47 · 1080p 1,16; Flash 480p 0,13 · 720p 0,30. Un plan-secvență de 22 s la 720p ≈ 10,4 $ (Omni 1080p ≈ 2,3 $). `/ai-plan` întoarce costul (`cost_estimat_usd`) și `motor`.
+- Cadrele se generează în paralel (3), cache în bucket ca la Omni (hash cu numele modelului).
+- `/health` → `"seedance": true|false`.
+
+## AI Twin (HeyGen API v3): `POST /teaser-script`, `POST /twin`
+
+Artistul (din poză + vocea clonată) spune un teaser de 15–25 s la cameră, 9:16. **Doar cu acordul artistului** (`consent: true` obligatoriu; pentru demo acordul e primit). Cheia: `HEYGEN_API_KEY`.
+
+1. `POST /teaser-script` `{track_id, song, concept?, idea?, release?, lang: "ro"|"en"|"es"}` → `{titlu_intern, script, de_ce, limba, secunde_estimate}` (doar LLM, cenți; max 60 de cuvinte). Se arată și se editează.
+2. `POST /twin` `{track_id, image_url, script, voice_sample_url? | voice_id?, lang, artist, consent: true}` → `{job_id: "twj_…"}`; apoi `GET /jobs/{job_id}` la ~10 s → `result: {storage_key: "twin/<track>/<hash>.mp4", voice_id, cached}`.
+   - `image_url`: poză frontală, bine luminată (URL semnat); `voice_sample_url`: mostră curată de voce ~1 min (fără muzică) → clonare instant, `voice_id` păstrat în `twin/voices/` (o singură clonare per mostră).
+   - Aceeași poză + script + voce = același fișier, fără cost nou. Dosarul `twin/` nu are regulă RLS → app-ul semnează cu cheia de server (ca la `ai/`).
+- `/health` → `"twin": "heygen" | null`.

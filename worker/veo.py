@@ -14,6 +14,7 @@ import hashlib
 import json
 import os
 import sys
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
@@ -48,11 +49,19 @@ OMNI_RES = os.getenv("OMNI_RESOLUTION", "1080p")
 OMNI_USD_PER_S = {"360p": 0.023, "720p": 0.07, "1080p": 0.104, "4k": 0.209}
 
 
+_tl = threading.local()
+
+
+def use(engine):
+    """Motorul pentru firul curent (o cerere): omni | seedance | veo | None = implicit."""
+    _tl.engine = engine if engine in ("omni", "seedance", "veo") else None
+
+
 def provider():
-    """veo (Google Cloud, dacă e configurat) | omni (Gemini Omni Flash, cu cheia din AI Studio) | None.
-    VIDEO_AI_PROVIDER=veo|omni forțează unul."""
-    forced = os.getenv("VIDEO_AI_PROVIDER")
-    if forced in ("veo", "omni"):
+    """veo (Google Cloud, dacă e configurat) | omni (Gemini Omni Flash, cu cheia din AI Studio) | seedance
+    (Seedance 2.5 prin fal.ai, FAL_KEY) | None. `use()` pe cerere sau VIDEO_AI_PROVIDER forțează unul."""
+    forced = getattr(_tl, "engine", None) or os.getenv("VIDEO_AI_PROVIDER")
+    if forced in ("veo", "omni", "seedance"):
         return forced
     if vertex():
         return "veo"
@@ -62,7 +71,11 @@ def provider():
 
 
 def available():
-    return provider() is not None
+    p = provider()
+    if p == "seedance":
+        import seedance
+        return seedance.available()
+    return p is not None
 
 
 def _omni_client():
@@ -122,6 +135,9 @@ def tier(name):
 
 
 def usd_per_s(name):
+    if "seedance" in name:
+        import seedance
+        return seedance.usd_per_s()
     if "omni" in name:
         return OMNI_USD_PER_S.get(OMNI_RES, 0.104)
     return float(os.getenv("VEO_USD_PER_S") or USD_PER_S[tier(name)])
@@ -131,6 +147,9 @@ def model(quality=None):
     """VEO_MODEL sau modelul ales pentru nivelul de calitate (best implicit)."""
     if provider() == "omni":
         return OMNI_MODEL
+    if provider() == "seedance":
+        import seedance
+        return seedance.MODEL
     if os.getenv("VEO_MODEL"):
         return os.environ["VEO_MODEL"]
     q = quality or QUALITY
@@ -260,6 +279,9 @@ def generate(prompt, out, seconds=SECONDS, timeout=480, quality=None):
     """Un cadru → `out` (mp4), cu furnizorul activ (Veo sau Omni Flash). Ridică excepție dacă nu iese."""
     if provider() == "omni":
         return omni_generate(prompt, out, seconds)
+    if provider() == "seedance":
+        import seedance
+        return seedance.generate(prompt, out, seconds)
     client = _client()
     q = quality or QUALITY
     names = [os.environ["VEO_MODEL"]] if os.getenv("VEO_MODEL") else \
@@ -335,7 +357,10 @@ def shots(prompts, work_dir, storage=None, track_id="misc", quality=None):
     if todo:
         _budget(len(todo))
 
+        eng = getattr(_tl, "engine", None)
+
         def one(it):
+            use(eng)                              # firele din pool nu moștenesc motorul cererii
             try:
                 for attempt in range(3):          # limită de rată / supraîncărcare → reîncercăm
                     try:
@@ -404,8 +429,11 @@ SEQ_SCHEMA = {
 
 
 def sequence_split(dur):
-    """(secunde prima generare, secunde continuare); continuarea e 0 dacă hook-ul încape într-o generare."""
+    """(secunde prima generare, secunde continuare); continuarea e 0 dacă hook-ul încape într-o generare.
+    Seedance face până la 30 s dintr-o bucată → fără continuare."""
     dur = max(3.0, float(dur))
+    if provider() == "seedance":
+        return int(min(30, max(4, round(dur + 0.5)))), 0
     if dur <= 15:
         return int(round(dur + 0.5)), 0
     ext = min(10, max(3, int(round(dur - 12 + 0.5))))
@@ -478,15 +506,23 @@ def sequence_shot(seq, work_dir, storage=None, track_id="misc"):
     """Planul-secvență cu cache în bucket (`ai/<track>/seq_<hash>.mp4`). Întoarce ([{path, storage_key, ...}], cost)."""
     work_dir = Path(work_dir)
     work_dir.mkdir(parents=True, exist_ok=True)
-    h = hashlib.sha256(f"{OMNI_MODEL}|{seq['secunde']}|{seq['inceput']}|{seq['continuare']}".encode()).hexdigest()[:16]
+    m = model()
+    h = hashlib.sha256(f"{m}|{seq['secunde']}|{seq['inceput']}|{seq['continuare']}".encode()).hexdigest()[:16]
     key, path = f"ai/{track_id}/seq_{h}.mp4", work_dir / f"seq_{h}.mp4"
     if storage and storage.exists(key):
         storage.get(key, path)
         return [{"path": path, "storage_key": key, "ce_arata": seq["ce_arata"], "cached": True}], 0.0
-    info = omni_sequence(seq, path)
+    if provider() == "seedance":             # o singură generare de până la 30 s
+        import seedance
+        prompt = seq["inceput"] + (" Then, in the same continuous take: " + seq["continuare"]
+                                   if seq["secunde"][1] == 0 and seq.get("continuare") else "")
+        info = seedance.generate(prompt, path, seconds=sum(seq["secunde"]))
+        info["mod_continuare"] = None
+    else:
+        info = omni_sequence(seq, path)
     if storage:
         storage.put(path, key, content_type="video/mp4")
-    cost = round(sum(seq["secunde"]) * usd_per_s(OMNI_MODEL), 2)
+    cost = round(sum(seq["secunde"]) * usd_per_s(m), 2)
     print(f"plan-secvență gata în {info['elapsed_s']}s ({info['seconds']:.1f}s video, {info['mod_continuare']}), ~{cost} $", flush=True)
     return [{"path": path, "storage_key": key, "ce_arata": seq["ce_arata"], "cached": False}], cost
 
@@ -496,5 +532,6 @@ def estimate(mode, n=3, seconds=None):
     rate = usd_per_s(OMNI_MODEL if provider() == "omni" else model())
     if mode == "secventa":
         sec = sum(seconds or [12, 9])
-        return {"cost_estimat_usd": round(sec * rate, 2), "minute_estimate": [6, 10]}
+        return {"cost_estimat_usd": round(sec * rate, 2), "motor": provider(),
+                "minute_estimate": [3, 7] if provider() == "seedance" else [6, 10]}
     return {"cost_estimat_usd": round(n * SECONDS * rate, 2), "minute_estimate": [round(n * 1.2), round(n * 2.3)]}

@@ -21,3 +21,4 @@ opencv-python-headless
 scipy  # watermark audio (STFT)
 python-multipart  # upload fișier la /detect
 google-genai>=1.0  # cadre video Veo (GEMINI_API_KEY)
+requests>=2.31  # Seedance (fal.ai) și HeyGen (AI Twin)
