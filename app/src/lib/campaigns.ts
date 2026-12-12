@@ -28,7 +28,11 @@ export type Campaign = {
   aspect_ratio: AspectRatio;
   status: CampaignStatus;
   created_at: string;
+  video_prompt: string | null;
+  video_prompt_meta: VideoPromptMeta | null;
+  video_prompt_at: string | null;
 };
+export type VideoPromptMeta = { title?: string; duration_s?: number; shots?: number; summary_ro?: string; edited?: boolean; extra?: string | null };
 export type CampaignDetail = Campaign & { photos: ArtistPhoto[]; assets: CampaignAsset[] };
 export type CampaignCard = Campaign & { cover: string | null; photo_count: number; product_count: number; has_logo: boolean };
 
@@ -43,7 +47,7 @@ async function sign(sb: Sb, keys: string[]): Promise<Map<string, string>> {
 }
 
 const CAMPAIGN_COLS =
-  "id,name,artist_id,artist_photo_ids,product_name,product_description,brand_name,prompt,aspect_ratio,status,created_at,artists(name)";
+  "id,name,artist_id,artist_photo_ids,product_name,product_description,brand_name,prompt,aspect_ratio,status,created_at,video_prompt,video_prompt_meta,video_prompt_at,artists(name)";
 
 type CampaignRow = Omit<Campaign, "artist_name"> & { artists: { name: string } | { name: string }[] | null };
 function toCampaign(r: CampaignRow): Campaign {

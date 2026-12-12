@@ -347,7 +347,7 @@ export function CampaignForm({ artists }: { artists: Artist[] }) {
           </div>
         </Step>
 
-        <Step n={5} title="Cum să arate campania" done={promptOk}>
+        <Step n={5} title="Cum să arate campania" done={promptOk} hint="Scrii liber, AI-ul face regia">
           <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
             {PRESETS.map(([label, text]) => (
               <button key={label} type="button" className="preset" onClick={() => setPrompt((p) => (p.trim() ? `${p.trim()} ${text}` : text))} disabled={busy}>
@@ -359,7 +359,7 @@ export function CampaignForm({ artists }: { artists: Artist[] }) {
             className="textarea"
             rows={6}
             maxLength={4000}
-            placeholder="Descrie atmosfera, locația, lumina, ce face artistul cu produsul, culori, cadre… (minim 10 caractere)"
+            placeholder="Scrie liber, ex.: vreau o campanie la L'Oréal într-un studio alb, cu vânt în păr, eu să fiu machiată smoky și îmbrăcată în negru… AI-ul o transformă în regie shot cu shot."
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
             disabled={busy}

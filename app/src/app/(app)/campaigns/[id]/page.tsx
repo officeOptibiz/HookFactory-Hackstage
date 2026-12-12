@@ -5,6 +5,7 @@ import { PageHead } from "@/components/ui";
 import { getCampaign } from "@/lib/campaigns";
 import { StatusPill } from "../StatusPill";
 import { DeleteCampaign } from "./DeleteCampaign";
+import { VideoPromptPanel } from "./VideoPromptPanel";
 
 export const metadata: Metadata = { title: "Campanie" };
 export const dynamic = "force-dynamic";
@@ -26,6 +27,7 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
 
       <div className="cmp-layout">
         <div className="stack" style={{ gap: 16 }}>
+          <VideoPromptPanel id={c.id} brief={c.prompt} initial={c.video_prompt} initialMeta={c.video_prompt_meta} />
           <section className="card stack">
             <div className="row-between">
               <h2 className="h3">Artist · {c.artist_name ?? "—"}</h2>
@@ -50,10 +52,6 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
             </div>
           </section>
 
-          <section className="card stack">
-            <h2 className="h3">Prompt</h2>
-            <div className="body-text" style={{ whiteSpace: "pre-wrap" }}>{c.prompt}</div>
-          </section>
 
           <section className="card stack">
             <h2 className="h3">Rezultate</h2>

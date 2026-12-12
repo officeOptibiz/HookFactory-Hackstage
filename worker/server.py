@@ -405,6 +405,36 @@ def ai_job_endpoint(job_id: str):
 
 
 # ---------------------------------------------------------------------------------------------------------------
+# Campanii: brief liber → prompt video regizat (doar LLM cu vision, cenți). Separat de piese/clipuri.
+
+class CampaignPromptRequest(BaseModel):
+    campaign_id: str
+    request: str = Field(min_length=1, max_length=4000)   # ce a scris artistul, verbatim
+    artist: Optional[str] = None
+    product_name: str
+    product_description: Optional[str] = None
+    brand_name: Optional[str] = None
+    aspect_ratio: Literal["9:16", "1:1", "4:5", "16:9"] = "9:16"
+    duration_s: int = Field(default=20, ge=5, le=30)
+    extra: Optional[str] = Field(default=None, max_length=1000)
+    artist_images: list[str] = []                          # URL-uri semnate
+    product_images: list[str] = []
+    logo_image: Optional[str] = None
+
+
+@app.post("/campaign-prompt", dependencies=[Depends(auth)])
+def campaign_prompt_endpoint(req: CampaignPromptRequest):
+    """→ {title, duration_s, shots, video_prompt, summary_ro}"""
+    import campaign
+    brief = req.model_dump(include={"request", "artist", "product_name", "product_description", "brand_name", "aspect_ratio", "extra"})
+    images = {"artist": req.artist_images, "product": req.product_images, "logo": req.logo_image}
+    try:
+        return campaign.video_prompt(brief, images, req.duration_s)
+    except RuntimeError as e:
+        raise HTTPException(502, f"promptul campaniei a eșuat: {e}") from None
+
+
+# ---------------------------------------------------------------------------------------------------------------
 # AI Twin (HeyGen): artistul vorbește la cameră — teaser 9:16. Doar cu acordul artistului.
 
 class TeaserRequest(BaseModel):
