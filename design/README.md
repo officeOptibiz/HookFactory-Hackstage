@@ -1,18 +1,22 @@
-# Hook Factory — export design
+# /design — Claude Design (referință)
 
-Ce e aici:
-- `index.html` — galerie cu toate ecranele.
-- `*.html` — câte o pagină pentru fiecare ecran, interactivă (mouse, click-uri, aprobare). Merg singure, fără build.
-- `assets/dc-runtime.js` — scriptul mic care randează paginile (fără dependențe).
-- `screenshots/*.png` — capturi la 2x, pentru pitch sau slide-uri.
-- `source/*.dc.html` — fișierele originale de design de pe canvas.
+Nu se servește. Aplicația reală e în [`/app`](../app), cu ecranele rescrise în React (responsive).
 
-Cum le deschizi:
-- Din folder, cu un server static: `python3 -m http.server 8000`, apoi http://localhost:8000
-- Sau urci tot folderul pe orice hosting static (Railway, Vercel, Netlify, Cloudflare Pages).
-- Fonturile vin de la Google Fonts, deci e nevoie de internet.
+- `source/*.dc.html` — fișierele originale de pe canvas.
+- `export/*.html` — exportul static interactiv (se deschide cu `python3 -m http.server` din `export/`).
+- `screenshots/*.png` — capturi la 2x, pentru pitch / slide-uri.
 
-Important: sunt machete de design, nu aplicația. Nu au backend, login real, upload sau Buffer.
-Datele (piesă, nume, cifre) sunt de exemplu. Pentru aplicația din Next.js, folosiți-le ca referință
-pentru culori (#0A0A0C fundal, #C8FF2E accent, #9B8CFF secundar), fonturi (Space Grotesk, Inter,
-JetBrains Mono) și layout.
+Corecturi față de export: link-urile din sidebar duceau la `*.dc.html` (404), lipsea `index.html` (galeria).
+
+| Ecran din design | Rută în aplicație |
+|---|---|
+| Landing | `/` |
+| Library | `/tracks` |
+| Main | `/tracks/:id` |
+| Clips | `/tracks/:id/clips` |
+| Leak | `/tracks/:id/leaks` |
+| ApproveDesk | `/approvals` |
+| Approve | `/a/:token` |
+| Buffer | `/buffer` |
+| Journal | `/journal` |
+| Settings | `/settings` |

@@ -81,6 +81,7 @@ button,textarea{font-family:inherit}
 <script type="text/x-dc" id="dc-logic" data-props='{"$preview":{"width":390,"height":844}}'>
 class Component extends DCLogic {
   constructor(p) { super(p); this.state = { s: 'pending' }; }
+  decide(s) { this.setState({ s }); }
   renderVals() {
     const s = this.state.s;
     const ok = s === 'approved';
@@ -92,9 +93,9 @@ class Component extends DCLogic {
       doneColor: ok ? '#C8FF2E' : '#FF8A8A',
       doneTitle: ok ? 'Aprobat · programat în Buffer' : 'Respins',
       doneText: ok ? 'Clipul intră în coada Buffer pentru vineri, 19:00. Link-ul temporar e doar pentru clip, nu pentru piesă.' : 'Clipul revine în DRAFT cu comentariul tău. Echipa primește notificare.',
-      approve: () => this.setState({ s: 'approved' }),
-      reject: () => this.setState({ s: 'rejected' }),
-      undo: () => this.setState({ s: 'pending' })
+      approve: () => this.decide('approved'),
+      reject: () => this.decide('rejected'),
+      undo: () => this.decide('pending')
     };
   }
 }

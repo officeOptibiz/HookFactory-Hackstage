@@ -36,25 +36,26 @@
   <footer>Design reference only, not the production app.</footer>
 </main>
 <script>
+  const T = 'Main.html';
   const screens = [
-    ['Landing', 'Pagina de prezentare'],
-    ['Library', 'Piese: lista de lansări'],
-    ['Main', 'Workspace piesă: hook pe forma de undă'],
-    ['Clips', 'Clipuri randate și concepte'],
-    ['ApproveDesk', 'Aprobări pe desktop'],
-    ['Approve', 'Aprobare de pe telefon (magic link)', 'mobil'],
-    ['Buffer', 'Coada Buffer'],
-    ['Leak', 'Scurgeri: watermark per destinatar'],
-    ['Journal', 'Jurnal aprobări'],
-    ['Settings', 'Setări'],
+    ['Landing', 'Pagina de prezentare', '/'],
+    ['Library', 'Piese: lista de lansări', 'Library.html'],
+    ['Main', 'Workspace piesă: hook pe forma de undă', T],
+    ['Clips', 'Clipuri randate și concepte', T + '/clips'],
+    ['ApproveDesk', 'Aprobări pe desktop', 'ApproveDesk.html'],
+    ['Approve', 'Aprobare de pe telefon (magic link)', 'Approve.html', 'mobil'],
+    ['Buffer', 'Coada Buffer', 'Buffer.html'],
+    ['Leak', 'Scurgeri: watermark per destinatar', T + '/leaks'],
+    ['Journal', 'Jurnal aprobări', 'Journal.html'],
+    ['Settings', 'Setări', 'Settings.html'],
   ];
   const grid = document.getElementById('grid');
-  for (const [id, desc, tag] of screens) {
+  for (const [id, desc, href, tag] of screens) {
     const a = document.createElement('a');
     a.className = 'card';
     a.href = id + '.html';
     a.innerHTML =
-      '<div class="thumb' + (tag ? ' mobile' : '') + '"><img loading="lazy" alt="" src="screenshots/' + id + '.png"></div>' +
+      '<div class="thumb' + (tag ? ' mobile' : '') + '"><img loading="lazy" alt="" src="../screenshots/' + id + '.png"></div>' +
       '<div class="meta"><div class="name">' + id + (tag ? '<span class="tag">' + tag + '</span>' : '') + '</div>' +
       '<div class="desc">' + desc + '</div></div>';
     grid.appendChild(a);

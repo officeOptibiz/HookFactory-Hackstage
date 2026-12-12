@@ -180,6 +180,33 @@
     return inst;
   }
 
+  /*
+   * Bridge to the app backend (Next.js route handlers under /api).
+   * Screens call HF.api('/api/...') from componentDidMount or handlers and
+   * keep their built-in demo data as fallback when the call fails.
+   */
+  async function api(path, opts) {
+    const o = Object.assign({ method: 'GET', headers: {} }, opts || {});
+    if (o.body !== undefined && typeof o.body !== 'string') {
+      o.body = JSON.stringify(o.body);
+      o.headers = Object.assign({ 'Content-Type': 'application/json' }, o.headers);
+    }
+    o.credentials = 'same-origin';
+    const res = await fetch(path, o);
+    const text = await res.text();
+    const data = text ? JSON.parse(text) : null;
+    if (!res.ok) throw Object.assign(new Error((data && data.error) || res.statusText), { status: res.status, data });
+    return data;
+  }
+  // Path params of the clean route, e.g. /tracks/trk_demo01/clips -> { id: 'trk_demo01' }
+  function params() {
+    const seg = location.pathname.split('/').filter(Boolean);
+    if (seg[0] === 'tracks' && seg[1]) return { id: decodeURIComponent(seg[1]) };
+    if (seg[0] === 'a' && seg[1]) return { token: decodeURIComponent(seg[1]) };
+    return {};
+  }
+  window.HF = { api, params };
+
   window.DCLogic = DCLogic;
   document.addEventListener('DOMContentLoaded', () => {
     mount(null, document.getElementById('dc-root'), {});
