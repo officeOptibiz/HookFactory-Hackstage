@@ -62,6 +62,13 @@
 - [x] „Aprobări”: butonul „Link de aprobare pentru jurat” face linkul pentru piesa primului clip din coadă (coada amestecă piesele). Probabil rezolvat odată cu scoaterea demo-ului — de verificat.
 - [x] De confirmat că migrarea `remove_demo` a șters și clipurile demo `clp_demo01–03` (nu au fișier video).
 
+**Noi de la A (12 dec., ~15:45)**
+- [ ] **Stil per clip**: worker-ul acceptă `style` opțional în `/render` (versuri da/nu, mărime text, culori, font, poziție, bară de progres, zoom) — tabelul în `worker/README.md`. În app: câteva opțiuni la randare / re-randare (ex. „fără versuri”, „text mare”, culoare) + coloană `style jsonb` pe `clips`, ca re-randarea să păstreze setările.
+- [ ] **POV implicit fără versuri** (doar caseta POV) — de știut la demo.
+- [ ] Hook-urile pot avea acum până la ~26 s (refrenul nu mai e tăiat la jumătatea versului) — piesele analizate înainte trebuie re-analizate.
+- [ ] (de discutat) Re-randare din comentariile de la aprobare: A face `POST /revise` (comentariu → concept / stil / tăietură nouă), B leagă butonul „Refă cu comentariul”.
+- [ ] Serviciul app e în US West, Supabase în EU → mutat app-ul în EU West (Railway → Settings → Region) = pagini mai rapide.
+
 **Din plan**
 - [ ] Afișare `kind` (Refren / Drop / Strofă) și `reason` pe hook; hook-ul pe forma de undă
 - [ ] QR spre pagina de aprobare (pentru jurat, la demo)

@@ -36,6 +36,59 @@ SAFE_L, SAFE_R = 70, W - 150
 CX, SAFE_W = (SAFE_L + SAFE_R) // 2, SAFE_R - SAFE_L - 40
 ACCENT = {"karaoke": (255, 214, 10), "pov": (198, 242, 78), "montage": (255, 214, 10)}
 POP_S = 0.09   # cât timp cuvântul nou e mărit („pop”)
+FONT_SETS = {   # font text / font titlu mare
+    "poppins": (str(FONTS / "Poppins-ExtraBold.ttf"), str(FONTS / "Anton-Regular.ttf")),
+    "anton": (str(FONTS / "Anton-Regular.ttf"), str(FONTS / "Anton-Regular.ttf")),
+}
+LYRICS_Y = {"top": 640, "middle": 1000, "bottom": 1300}
+
+
+class Look:
+    """Cum arată textul într-un clip. Implicit pe template; `style` (opțional, din cererea /render) suprascrie:
+    lyrics word|phrase|none, header bool, text_scale 0.6-1.6, accent / text_color "#RRGGBB",
+    font poppins|anton, position top|middle|bottom, progress_bar bool, beat_zoom bool."""
+
+    def __init__(self, template_style, subtitles="word", style=None):
+        st = style or {}
+        self.kind = template_style
+        default_lyrics = {"karaoke": subtitles, "pov": "none", "montage": subtitles}[template_style]
+        self.lyrics = st.get("lyrics") if st.get("lyrics") in ("word", "phrase", "none") else default_lyrics
+        self.header = bool(st.get("header", True))
+        try:
+            self.scale = min(1.6, max(0.6, float(st.get("text_scale", 1.0))))
+        except (TypeError, ValueError):
+            self.scale = 1.0
+        self.accent = _hex(st.get("accent")) or ACCENT[template_style]
+        self.text = _hex(st.get("text_color")) or (255, 255, 255)
+        font_key = st.get("font") if st.get("font") in FONT_SETS else "poppins"
+        self.font_text, self.font_display = FONT_SETS[font_key]
+        if font_key == "poppins" and template_style == "montage":
+            self.font_text = self.font_display          # montajul: implicit Anton, mare
+        pos = st.get("position")
+        default_y = {"karaoke": 1180, "pov": 1300, "montage": 1000}[template_style]
+        self.lyrics_y = LYRICS_Y.get(pos, default_y)
+        self.progress = bool(st.get("progress_bar", True))
+        self.zoom = bool(st.get("beat_zoom", True))
+
+    @property
+    def fill(self):
+        return self.text + (255,)
+
+    @property
+    def dim(self):
+        return self.text + (150,)
+
+
+def _hex(v):
+    if not isinstance(v, str):
+        return None
+    v = v.strip().lstrip("#")
+    if len(v) != 6:
+        return None
+    try:
+        return tuple(int(v[i:i + 2], 16) for i in (0, 2, 4))
+    except ValueError:
+        return None
 PHRASE_GAP = 0.35   # pauză (s) care desparte două fraze
 PHRASE_MAX_WORDS = 7
 
@@ -162,12 +215,13 @@ def strip_unsupported(text):
     return " ".join(out.split())
 
 
-def draw_header(d, text, style):
+def draw_header(d, text, style, lk):
     text = strip_unsupported(text or "")
-    if not text:
+    if not text or not lk.header:
         return
+    sc = lk.scale
     if style == "pov":  # cutie albă cu text negru, ca pe TikTok
-        f, lines = fit(text, FONT_BOLD, 62, SAFE_W - 60, 4)
+        f, lines = fit(text, lk.font_text, int(62 * sc), SAFE_W - 60, 4)
         lh = int(f.size * 1.22)
         box_h = lh * len(lines) + 56
         widths = [f.getlength(" ".join(l)) for l in lines]
@@ -178,36 +232,40 @@ def draw_header(d, text, style):
             t = " ".join(l)
             d.text((CX - f.getlength(t) / 2, y0 + 28 + k * lh), t, font=f, fill=(0, 0, 0, 255))
     elif style == "montage":  # text mare, centrat
-        f, lines = fit(text.upper(), FONT_IMPACT, 118, SAFE_W, 3)
+        f, lines = fit(text.upper(), lk.font_display, int(118 * sc), SAFE_W, 3)
         lh = int(f.size * 1.08)
         y = 900 - lh * len(lines) // 2
         for k, l in enumerate(lines):
             t = " ".join(l)
-            d.text((CX - f.getlength(t) / 2, y + k * lh), t, font=f, fill=UNSUNG, stroke_width=7, stroke_fill=STROKE)
+            d.text((CX - f.getlength(t) / 2, y + k * lh), t, font=f, fill=lk.fill, stroke_width=7, stroke_fill=STROKE)
     else:  # karaoke: titlu mic sus
-        f, lines = fit(text, FONT_TEXT, 50, SAFE_W, 2)
+        f, lines = fit(text, FONT_TEXT if lk.font_text == FONT_BOLD else lk.font_text, int(50 * sc), SAFE_W, 2)
         lh = int(f.size * 1.25)
         for k, l in enumerate(lines):
             t = " ".join(l)
-            d.text((CX - f.getlength(t) / 2, 250 + k * lh), t, font=f, fill=UNSUNG, stroke_width=5, stroke_fill=STROKE)
+            d.text((CX - f.getlength(t) / 2, 250 + k * lh), t, font=f, fill=lk.fill, stroke_width=5, stroke_fill=STROKE)
 
 
-def draw_lyrics(d, phrase_words, sung, style, pop=False, highlight=True):
+def draw_lyrics(d, phrase_words, sung, style, lk, pop=False, highlight=True):
     """Fraza curentă. Cuvântul cântat acum: casetă colorată (mărită scurt la început = „pop”);
     cele deja cântate: alb; cele care urmează: alb estompat. Fără `highlight`: toată fraza albă."""
     if not phrase_words:
         return
     if style == "montage":   # 1-3 cuvinte mari, Anton
-        path, size, y_center, max_lines = FONT_IMPACT, 150, 1000, 2
+        path, size, max_lines = lk.font_text, 150, 2
         words = [w["w"].upper() for w in phrase_words]
     else:
-        path, size, y_center, max_lines = (FONT_BOLD, 84, 1180, 3) if style == "karaoke" else (FONT_BOLD, 68, 1300, 3)
+        path, size, max_lines = lk.font_text, (84 if style == "karaoke" else 68), 3
         words = [w["w"] for w in phrase_words]
+    if path == FONT_SETS["anton"][0] and style != "montage":
+        words = [w.upper() for w in words]
+        size = int(size * 1.25)
+    size, y_center = int(size * lk.scale), lk.lyrics_y
     f, lines = fit(" ".join(words), path, size, SAFE_W - int(size * 0.4), max_lines)
     lh = int(f.size * 1.32)
     space = f.getlength(" ") + f.size * 0.12        # puțin aer, ca să încapă caseta
     cur = sung - 1 if highlight else -1
-    accent = ACCENT[style]
+    accent = lk.accent
     ref = d.textbbox((0, 0), "ĂÎg", font=f, anchor="ls")          # înălțimea casetei, la fel pentru toate cuvintele
     stroke = 7 if style == "montage" else 6
     # poziții (cuvânt, x, baseline); întâi caseta, apoi tot textul peste ea
@@ -234,18 +292,23 @@ def draw_lyrics(d, phrase_words, sung, style, pop=False, highlight=True):
             d.text((cx - fb.getlength(word) / 2, bl), word, font=fb, fill=(0, 0, 0, 255), anchor="ls")
         else:
             done = k < cur or not highlight
-            d.text((x, bl), word, font=f, fill=UNSUNG if done else DIM, anchor="ls",
+            d.text((x, bl), word, font=f, fill=lk.fill if done else lk.dim, anchor="ls",
                    stroke_width=stroke, stroke_fill=STROKE if done else DIM_STROKE)
 
 
-@lru_cache(maxsize=4)
-def shade(style):
+@lru_cache(maxsize=16)
+def shade(style, lyrics_y=None, lyrics=True):
     """Gradient întunecat sub text (lizibil peste orice fundal)."""
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     if style == "montage":
         return img
     col = Image.new("L", (1, H), 0)
-    bands = [(0, 520, 130, True), (900, H, 170, False)] if style == "karaoke" else [(950, H, 160, False)]
+    bands = [(0, 520, 130, True)] if style == "karaoke" else []
+    if lyrics and lyrics_y is not None:
+        if lyrics_y >= 1100:
+            bands.append((lyrics_y - 330, H, 170, False))
+        else:   # versuri sus / la mijloc: bandă în jurul lor
+            bands += [(lyrics_y - 320, lyrics_y, 150, False), (lyrics_y, lyrics_y + 320, 150, True)]
     for y0, y1, amax, top in bands:
         for y in range(y0, y1):
             r = (y1 - y) / (y1 - y0) if top else (y - y0) / (y1 - y0)
@@ -264,13 +327,13 @@ def chunk(ph, n):
     return out
 
 
-def overlay_track(tmp, seg, header, style, subtitles, dur):
+def overlay_track(tmp, seg, header, style, lk, dur):
     """PNG-uri transparente + lista pentru demuxer-ul concat (fiecare cu durata lui)."""
     start = seg["start_s"]
-    ph = phrases(seg.get("words") or [], start, seg["end_s"])
+    ph = phrases(seg.get("words") or [], start, seg["end_s"]) if lk.lyrics != "none" else []
     if style == "montage":
         ph = chunk(ph, 3)
-    word_mode = subtitles == "word"
+    word_mode = lk.lyrics == "word"
     # când e vizibilă fiecare frază: de la primul cuvânt până la următoarea frază (max +0.8 s după ultimul cuvânt)
     vis = []
     for k, p in enumerate(ph):
@@ -286,7 +349,7 @@ def overlay_track(tmp, seg, header, style, subtitles, dur):
                 cuts |= {t, min(dur, t + POP_S)}
     cuts = sorted(c for c in cuts if 0 <= c <= dur)
 
-    base = shade(style)
+    base = shade(style, lk.lyrics_y, bool(ph))
     cache, entries = {}, []
     for t0, t1 in zip(cuts, cuts[1:]):
         if t1 - t0 < 1 / FPS:
@@ -309,9 +372,9 @@ def overlay_track(tmp, seg, header, style, subtitles, dur):
             d = ImageDraw.Draw(img)
             # montaj: titlul conceptului doar cât nu se cântă; celelalte: titlul mereu sus
             if style != "montage" or key[0] is None:
-                draw_header(d, header, style)
+                draw_header(d, header, style, lk)
             if key[0] is not None:
-                draw_lyrics(d, ph[key[0]], key[1], style, pop=key[2], highlight=word_mode)
+                draw_lyrics(d, ph[key[0]], key[1], style, lk, pop=key[2], highlight=word_mode)
             path = tmp / f"ov_{len(cache):03d}.png"
             img.save(path, compress_level=1)
             cache[key] = path
@@ -485,11 +548,12 @@ def beat_zoom(beats, style):
 
 # ---------- randare ----------
 
-def render(audio_path, seg, concept, assets, out_path, subtitles="word", seed=0):
-    """Randează un clip; întoarce {duration_s, render_ms}."""
+def render(audio_path, seg, concept, assets, out_path, subtitles="word", seed=0, look=None):
+    """Randează un clip; întoarce {duration_s, render_ms}. `look`: dict opțional, vezi Look."""
     t_start = time.perf_counter()
     template = concept["template"]
     style = {"karaoke": "karaoke", "pov": "pov", "beat_montage": "montage"}[template]
+    lk = Look({"karaoke": "karaoke", "pov": "pov", "beat_montage": "montage"}[template], subtitles, look)
     start, end = float(seg["start_s"]), float(seg["end_s"])
     dur = round(end - start, 3)
     track_duration = probe_duration(audio_path)
@@ -501,25 +565,27 @@ def render(audio_path, seg, concept, assets, out_path, subtitles="word", seed=0)
 
         inputs += ["-ss", f"{start:.3f}", "-t", f"{dur:.3f}", "-i", str(audio_path)]
         a_idx = inputs.count("-i") - 1
-        ov = overlay_track(tmp, seg, concept.get("on_screen_text", ""), style, subtitles, dur)
+        ov = overlay_track(tmp, seg, concept.get("on_screen_text", ""), lk.kind, lk, dur)
         inputs += ["-f", "concat", "-safe", "0", "-i", str(ov)]
         o_idx = inputs.count("-i") - 1
 
         beats = [b - start for b in (seg.get("beats_s") or []) if start <= b < end]
-        zoom = beat_zoom(beats, style)
+        zoom = beat_zoom(beats, lk.kind) if lk.zoom else None
         if zoom:
             filters.append(f"{bg}{zoom}[bgz]")
             bg = "[bgz]"
-        # bară de progres sus, în culoarea template-ului
-        r, g, b = ACCENT[style]
-        inputs += ["-f", "lavfi", "-t", f"{dur:.3f}", "-i", f"color=c=0x{r:02x}{g:02x}{b:02x}:s={W}x10:r={FPS}"]
-        p_idx = inputs.count("-i") - 1
+        # bară de progres sus, în culoarea accentului
+        if lk.progress:
+            r, g, b = lk.accent
+            inputs += ["-f", "lavfi", "-t", f"{dur:.3f}", "-i", f"color=c=0x{r:02x}{g:02x}{b:02x}:s={W}x10:r={FPS}"]
+            p_idx = inputs.count("-i") - 1
+            filters.append(f"{bg}[{p_idx}:v]overlay=x='-w+w*t/{dur:.3f}':y=0:shortest=1[bgp]")
+            bg = "[bgp]"
 
         fade_out = max(0.0, dur - 0.5)
         filters += [
             f"[{o_idx}:v]fps={FPS},format=rgba[ov]",
-            f"{bg}[{p_idx}:v]overlay=x='-w+w*t/{dur:.3f}':y=0:shortest=1[bgp]",
-            f"[bgp][ov]overlay=0:0:eof_action=pass:shortest=0,"
+            f"{bg}[ov]overlay=0:0:eof_action=pass:shortest=0,"
             f"fade=t=in:d=0.25,fade=t=out:st={fade_out:.3f}:d=0.5,format=yuv420p[v]",
             f"[{a_idx}:a]afade=t=in:d=0.15,afade=t=out:st={max(0.0, dur - 0.8):.3f}:d=0.8[a]",
         ]
@@ -553,6 +619,7 @@ def main():
     ap.add_argument("--concept", required=True, help="id-ul conceptului, ex. con_1_1")
     ap.add_argument("--assets", nargs="*", default=[])
     ap.add_argument("--subtitles", choices=["word", "phrase"], default="word")
+    ap.add_argument("--style", help='JSON, ex. \'{"lyrics":"none","accent":"#FF3B7F","text_scale":1.3}\'')
     ap.add_argument("--out")
     a = ap.parse_args()
 
@@ -561,7 +628,8 @@ def main():
     seg = next(s for s in segs["segments"] if s["id"] == concept["segment_id"])
     seg = dict(seg, beats_s=segs.get("beats_s"))
     out = a.out or f"out/{a.concept}.mp4"
-    info = render(a.audio, seg, concept, a.assets, out, a.subtitles, seed=hash(a.concept) & 0xFFFF)
+    info = render(a.audio, seg, concept, a.assets, out, a.subtitles, seed=hash(a.concept) & 0xFFFF,
+                  look=json.loads(a.style) if a.style else None)
     print(f"OK -> {out} ({info['duration_s']} s, randat în {info['render_ms']} ms, encoder {video_encoder()})",
           file=sys.stderr)
 
