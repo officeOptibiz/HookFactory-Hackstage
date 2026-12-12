@@ -13,7 +13,7 @@
   ],
   "segments": [
     {
-      "id": "seg_1", "rank": 1, "start_s": 62.4, "end_s": 78.1, "score": 0.91,
+      "id": "seg_1", "rank": 1, "kind": "chorus", "start_s": 62.4, "end_s": 78.1, "score": 0.91,
       "features": { "energy": 0.88, "repetition": 0.95, "vocal_density": 0.72 },
       "lyrics": "We light it up, we never come down, we light it up tonight",
       "words": [
@@ -25,13 +25,13 @@
       "reason": "Refrenul: energia cea mai mare și se repetă de 3 ori în piesă; versul e scurt și ușor de cântat."
     },
     {
-      "id": "seg_2", "rank": 2, "start_s": 121.0, "end_s": 137.5, "score": 0.78,
+      "id": "seg_2", "rank": 2, "kind": "drop", "start_s": 121.0, "end_s": 137.5, "score": 0.78,
       "features": { "energy": 0.81, "repetition": 0.70, "vocal_density": 0.64 },
       "lyrics": "Hold on, hold on, the city's calling out our names",
       "reason": "Pre-refren cu build-up clar; bun pentru tranziții POV."
     },
     {
-      "id": "seg_3", "rank": 3, "start_s": 8.2, "end_s": 24.0, "score": 0.55,
+      "id": "seg_3", "rank": 3, "kind": "verse", "start_s": 8.2, "end_s": 24.0, "score": 0.55,
       "features": { "energy": 0.52, "repetition": 0.40, "vocal_density": 0.48 },
       "lyrics": "Streetlights blur, I'm still awake",
       "reason": "Intro atmosferic; potrivit pentru montaj de poze pe beat."
