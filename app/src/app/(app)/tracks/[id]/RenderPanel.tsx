@@ -69,7 +69,11 @@ function Panel({ trackId, concepts, hooks, conceptState, assetCount, preset }: {
   const setImage = (v: ImageMode) => { setImageRaw(v); setPlan(null); };
   const [engine, setEngineRaw] = useState<Engine>("omni");
   const setEngine = (v: Engine) => { setEngineRaw(v); setPlan(null); };
-  const [artistRef, setArtistRef] = useState(false);
+  const [artistRef, setArtistRefRaw] = useState(false);
+  const setArtistRef = (v: boolean) => { setArtistRefRaw(v); setPlan(null); };
+  const [cast, setCastRaw] = useState<"oameni" | "anonim">("oameni");
+  const setCast = (v: "oameni" | "anonim") => { setCastRaw(v); setPlan(null); };
+  const artistOn = engine === "seedance" && artistRef;
   const anyDone = preset.kind !== "trend" && picked.some((id) => conceptState[id] === "done");
   const [lookMode, setLookMode] = useState<"last" | "custom">(anyDone ? "last" : "custom");
   const [style, setStyle] = useState<ClipStyle>({});
@@ -108,7 +112,7 @@ function Panel({ trackId, concepts, hooks, conceptState, assetCount, preset }: {
       const { conceptIds, idea } = await conceptIdsAndIdea();
       const r = await fetch(`/api/tracks/${trackId}/ai-plan`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ concept_id: conceptIds[0], image, engine, ...(idea ? { idea } : {}), ...(trendInfo ? { trend: trendInfo } : {}) }),
+        body: JSON.stringify({ concept_id: conceptIds[0], image, engine, cast, ...(artistOn ? { artist_ref: true } : {}), ...(idea ? { idea } : {}), ...(trendInfo ? { trend: trendInfo } : {}) }),
       });
       const data = await r.json().catch(() => null);
       if (!r.ok) throw new Error(data?.error || r.statusText);
@@ -153,7 +157,7 @@ function Panel({ trackId, concepts, hooks, conceptState, assetCount, preset }: {
           concept_ids: conceptIds,
           ...(idea ? { idea } : {}),
           ...(lookMode === "custom" ? { style } : {}),
-          ...(image !== "video" ? { image, engine } : {}),
+          ...(image !== "video" ? { image, engine, cast } : {}),
           ...(image !== "video" && engine === "seedance" && artistRef ? { artist_ref: true } : {}),
           ...(image !== "video" && trendInfo ? { trend: trendInfo } : {}),
           ...(image !== "video" && plan && n === 1 ? { plan: plan.secventa ? { secventa: plan.secventa } : { cadre: plan.cadre } } : {}),
@@ -242,6 +246,11 @@ function Panel({ trackId, concepts, hooks, conceptState, assetCount, preset }: {
                 ))}
               </div>
               <div className="c-muted" style={{ fontSize: 12 }}>{ENGINE.find((o) => o.v === engine)!.hint}.</div>
+              <div className="wrap" style={{ gap: 6, alignItems: "center" }}>
+                <span className="c-muted" style={{ fontSize: 12 }}>Personaje:</span>
+                <button type="button" {...seg(cast === "oameni" && !artistOn)} onClick={() => { setCast("oameni"); setArtistRef(false); }} title="1–2 personaje inventate, cu față și emoții, în locuri reale din România — ca un scurtmetraj">Oameni (personaje inventate)</button>
+                <button type="button" {...seg(cast === "anonim" && !artistOn)} onClick={() => { setCast("anonim"); setArtistRef(false); }} title="Siluete, mâini, oameni de la spate; metafore vizuale">Anonim (siluete)</button>
+              </div>
               {engine === "seedance" && assetCount > 0 ? (
                 <label className="wrap" style={{ gap: 6, fontSize: 13, alignItems: "center" }}>
                   <input type="checkbox" checked={artistRef} onChange={(e) => setArtistRef(e.target.checked)} />

@@ -30,6 +30,7 @@ NEGATIVE = ("text, letters, captions, subtitles, watermark, logo, identifiable f
             "deformed hands, distorted bodies, cartoon")
 STYLE = ("Vertical 9:16 cinematic shot for a music video, shot on 35mm film, shallow depth of field, natural film grain, "
          "slow deliberate camera movement, moody and emotional, no text on screen.")
+HUMAN_STYLE = " Realistic people, natural skin texture, subtle genuine facial expressions, real Romanian location."
 
 
 def key():
@@ -206,6 +207,47 @@ Reguli stricte (altfel cadrul e blocat de filtre):
 - Un singur plan continuu, 6 secunde, o acțiune simplă și clară. Descrie concret: subiect, acțiune, loc, lumină, culoare, lentilă, mișcare.
 Câmpurile `vers`, `metafora`, `loc`, `ce_arata` sunt în ROMÂNĂ (le vede echipa); doar `prompt` e în engleză."""
 
+# Personajele din cadre: „oameni” (implicit — personaje umane inventate, cu față și emoții, ca un scurtmetraj),
+# „artist” (artistul din pozele de referință, doar Seedance, cu acordul lui), „anonim” (siluete, fără fețe).
+CAST = ("oameni", "artist", "anonim")
+_ANON = "Fără fețe identificabile: oamenii doar de la spate, în siluetă, mâini, picioare, departe, flu."
+_HUMAN = """PERSONAJE UMANE (obligatoriu): clipul are 1–2 personaje inventate (adulți, 20–35 de ani), aceleași în toate cadrele,
+descrise IDENTIC în fiecare prompt (vârstă, păr, haine, un detaliu memorabil — ex. „a 26-year-old woman with a short dark
+bob, oversized beige trench coat, small silver hoop earrings”), ca să pară aceiași oameni. Se văd fețele, cu emoții reale și
+subtile (un zâmbet care se stinge, ochi umezi, privire pierdută, râs scurt), gesturi mici și adevărate (își șterge ochii cu
+mâneca, ține telefonul și nu scrie, dansează singur în bucătărie, se uită pe geamul tramvaiului). Locuri reale și
+recognoscibile din România (bloc cu balcoane, tramvai noaptea, peron de metrou, bucătărie cu gresie veche, Mamaia
+extrasezon, pasaj subteran, parcare de mall, acoperiș de bloc). Stil: realism cinematic, ca un scurtmetraj sau un
+videoclip filmat cu actori — piele naturală, lumină practică (felinare, neon, ecran de telefon), cameră de mână stabilă.
+Metaforele se fac prin ACȚIUNI și obiecte reale (o cană lăsată pentru doi, o geacă uitată pe scaun), nu prin efecte
+abstracte („lumină lichidă”, „panglici de lumină”, „siluete din raze”) — acestea sunt interzise. Personajele NU sunt
+persoane reale sau celebre și nu seamănă intenționat cu cineva anume."""
+_ARTIST = """ARTISTUL ÎN CADRE: personajul principal e persoana din imaginile de referință (artistul, cu acordul lui). În
+fiecare prompt scrie „the person from the reference images” și păstrează-i fața, părul și hainele; nu inventa alt chip.
+Restul regulilor de la personaje umane (emoții reale, gesturi mici, locuri reale din România, fără efecte abstracte) se aplică."""
+
+
+def cast_rules(cast):
+    cast = cast if cast in CAST else "oameni"
+    if cast == "anonim":
+        return _ANON
+    return "Fețele se văd (vezi PERSONAJE)." + "\n" + (_HUMAN if cast == "oameni" else _HUMAN + "\n" + _ARTIST)
+
+
+def _system(base, cast):
+    """Promptul regizorului cu regulile de personaje alese (înlocuiește regula „fără fețe”)."""
+    s = base.replace(_ANON, cast_rules(cast).split("\n")[0])
+    s = s.replace("fără fețe identificabile (doar siluete, mâini, de la spate, departe), fără persoane\nreale",
+                  ("fără fețe identificabile (doar siluete, mâini, de la spate, departe), fără persoane\nreale"
+                   if cast == "anonim" else "fără persoane reale sau celebre"))
+    if cast != "anonim":
+        s = s.replace("- Fără artist, fără nume de persoane reale, fără branduri.",
+                      "- Fără nume de persoane reale, fără branduri." if cast == "oameni" else "- Fără nume de persoane, fără branduri.")
+        s = s.replace("mers pe jos văzut din spate — cel mult o dată în tot clipul).",
+                      "mers pe jos văzut din spate — cel mult o dată în tot clipul).\n\n" + "\n".join(cast_rules(cast).split("\n")[1:]))
+    return s
+
+
 _TIP = ["cadru larg", "detaliu", "macro", "interior", "natura", "obiect", "lumina abstracta", "aerian"]
 SHOTS_SCHEMA = {
     "type": "object", "additionalProperties": False, "required": ["intelegere", "paleta", "cadre"],
@@ -242,7 +284,7 @@ def _moments(words, n):
     return out
 
 
-def shot_prompts(concept, words=None, idea=None, n=3, look_hint=None, only=False, song=None, trend=None):
+def shot_prompts(concept, words=None, idea=None, n=3, look_hint=None, only=False, song=None, trend=None, cast="oameni"):
     """Prompturile (engleză) pentru n cadre, câte unul pe moment din versuri, cu varietate verificată."""
     from llm import chat_json
     moments = _moments(words or [], n)
@@ -275,9 +317,10 @@ def shot_prompts(concept, words=None, idea=None, n=3, look_hint=None, only=False
         if cliche > 1:
             return "Prea multe clișee (stradă udă / mers din spate): cel mult un cadru de acest fel."
         return None
-    d = chat_json(SHOTS_SYSTEM, user, SHOTS_SCHEMA, name="cadre_ai", check=check, model=CREATIVE_MODEL, retries=3)
+    d = chat_json(_system(SHOTS_SYSTEM, cast), user, SHOTS_SCHEMA, name="cadre_ai", check=check, model=CREATIVE_MODEL, retries=3)
     print("regizor AI:", json.dumps(d["intelegere"], ensure_ascii=False), flush=True)
-    return [{"prompt": f"{c['prompt'].strip()} Color palette: {d['paleta']}. {STYLE}",
+    hs = HUMAN_STYLE if cast != "anonim" else ""
+    return [{"prompt": f"{c['prompt'].strip()} Color palette: {d['paleta']}. {STYLE}{hs}",
              "ce_arata": f"{c['ce_arata']} ({c['tip_plan']}, {c['loc']})", "vers": c["vers"],
              "intelegere": d["intelegere"]}
             for c in d["cadre"]]
@@ -448,7 +491,7 @@ def sequence_split(dur):
     return int(min(15, round(dur + 0.5 - ext))), ext
 
 
-def sequence_prompt(concept, words, dur, idea=None, look_hint=None, song=None, trend=None):
+def sequence_prompt(concept, words, dur, idea=None, look_hint=None, song=None, trend=None, cast="oameni"):
     from llm import chat_json
     first, ext = sequence_split(dur)
     user = json.dumps({
@@ -459,9 +502,23 @@ def sequence_prompt(concept, words, dur, idea=None, look_hint=None, song=None, t
         "aspect_videoclip": look_hint or "cinematic, cald, melancolic, lumină de apus și albastru de noapte",
         "secunde_inceput": first, "secunde_continuare": ext,
     }, ensure_ascii=False)
-    d = chat_json(SEQ_SYSTEM, user, SEQ_SCHEMA, name="plan_secventa", model=CREATIVE_MODEL, retries=2)
+    seq_sys = _system(SEQ_SYSTEM, cast)
+    if cast != "anonim":                         # plan-secvență cu oameni: un scurtmetraj dintr-o bucată
+        seq_sys += ("\nPlan-secvență cu personaje: camera (steadicam) urmărește personajul printr-un loc real, ca un "
+                    "scurtmetraj filmat dintr-o bucată; emoția crește de la o etapă la alta prin ce face și ce simte el, "
+                    "iar trecerile de loc se fac fizic (iese pe ușă, urcă în tramvai, ajunge pe acoperiș), nu prin efecte. "
+                    "Realist pentru durată: cel mult 2 locuri și 3–4 acțiuni simple în total; fiecare prompt (`inceput`, "
+                    "`continuare`) are cel mult 140 de cuvinte — un generator video urmează bine puține lucruri clare. "
+                    "Nu cita și nu traduce versurile în prompt; arată emoția lor.")
+
+    def check(d):
+        if cast == "anonim":
+            return None
+        long = [k for k in ("inceput", "continuare") if len(d[k].split()) > 160]
+        return f"{', '.join(long)}: prea lung (max 140 de cuvinte). Scurtează, păstrează doar esențialul." if long else None
+    d = chat_json(seq_sys, user, SEQ_SCHEMA, name="plan_secventa", model=CREATIVE_MODEL, retries=2, check=check)
     print("regizor AI:", json.dumps(d["intelegere"], ensure_ascii=False), flush=True)
-    tail = f" Color palette: {d['paleta']}. {STYLE} One continuous take, no cuts."
+    tail = f" Color palette: {d['paleta']}. {STYLE}{HUMAN_STYLE if cast != 'anonim' else ''} One continuous take, no cuts."
     return {"inceput": d["inceput"].strip() + tail, "continuare": d["continuare"].strip() + tail,
             "secunde": [first, ext], "ce_arata": d["ce_arata"], "intelegere": d["intelegere"]}
 

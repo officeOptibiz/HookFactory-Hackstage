@@ -20,12 +20,15 @@ export const AI_UNITS: Record<AiMode, number> = { mix: 3, only: 6, secventa: 6 }
 export const dbAiMode = (m: AiMode | null) => (m === "secventa" ? "only" : m);
 /** Video engine on the worker: Gemini Omni Flash (default) or Seedance 2.5 via fal.ai. */
 export type AiEngine = "omni" | "seedance";
+/** Who appears in the AI shots: invented people with faces (default), the artist (reference photos), or silhouettes. */
+export type AiCast = "oameni" | "artist" | "anonim";
+export const toCast = (x: unknown, artistRef = false): AiCast => (artistRef ? "artist" : x === "anonim" ? "anonim" : "oameni");
 export const isAiEngine = (x: unknown): x is AiEngine => x === "omni" || x === "seedance";
 export const isAiMode = (x: unknown): x is AiMode => x === "mix" || x === "only" || x === "secventa";
 
 export function aiBody(o: {
   trackId: string; title?: string | null; artist?: string | null; analysis: Analysis; seg: Seg;
-  concept: unknown; mode: AiMode; idea?: string | null; trend?: AiTrend | null; plan?: unknown; engine?: AiEngine | null; refImages?: string[];
+  concept: unknown; mode: AiMode; idea?: string | null; trend?: AiTrend | null; plan?: unknown; engine?: AiEngine | null; refImages?: string[]; cast?: AiCast | null;
 }) {
   const versuri = (o.analysis.words ?? []).map((w) => w.w).join(" ").slice(0, 6000);
   return {
@@ -43,6 +46,7 @@ export function aiBody(o: {
     trend: o.trend ?? null,
     ...(o.plan ? { plan: o.plan } : {}),
     ...(o.engine ? { engine: o.engine } : {}),
+    ...(o.cast ? { cast: o.cast } : {}),
     ...(o.engine === "seedance" && o.refImages?.length ? { ref_image_urls: o.refImages.slice(0, 9) } : {}),
   };
 }
