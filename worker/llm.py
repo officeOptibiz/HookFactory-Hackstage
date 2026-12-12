@@ -12,7 +12,7 @@ def provider():
     return "openai" if os.getenv("OPENAI_API_KEY") else "none"
 
 
-def chat_json(system, user, schema, name="result", retries=2, check=None):
+def chat_json(system, user, schema, name="result", retries=2, check=None, model=None):
     """Întoarce un dict valid după `schema` (și după `check`, dacă e dat: întoarce un mesaj de eroare sau None).
 
     Reîncearcă la JSON invalid sau respins de `check`; ridică excepție dacă tot nu iese.
@@ -23,7 +23,7 @@ def chat_json(system, user, schema, name="result", retries=2, check=None):
 
     from openai import OpenAI
     client = OpenAI()
-    model = os.getenv("LLM_MODEL", "gpt-5.4-mini")
+    model = model or os.getenv("LLM_MODEL", "gpt-5.4-mini")
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
     last_err = None
     for _ in range(retries + 1):
