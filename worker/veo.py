@@ -169,7 +169,7 @@ SHOTS_SCHEMA = {
 }
 
 
-def shot_prompts(concept, words=None, idea=None, n=3, look_hint=None):
+def shot_prompts(concept, words=None, idea=None, n=3, look_hint=None, only=False):
     """Prompturile Veo (engleză) pentru n cadre + o descriere scurtă în română pentru fiecare."""
     from llm import chat_json
     user = json.dumps({
@@ -177,6 +177,8 @@ def shot_prompts(concept, words=None, idea=None, n=3, look_hint=None):
         "idee_trend": idea, "versuri": " ".join(w["w"] for w in (words or []))[:500],
         "aspect_videoclip": look_hint or "videoclip cinematic, apus portocaliu cald, interioare întunecate, ton melancolic",
         "numar_cadre": n,
+        "mod": ("doar_ai: cadrele compun singure tot clipul, în ordine — o mini-poveste cu început, mijloc și final, "
+                "fără să se repete" if only else "mix: b-roll tăiat printre cadrele reale ale artistului"),
     }, ensure_ascii=False)
 
     def check(d):

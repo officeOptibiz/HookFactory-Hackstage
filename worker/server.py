@@ -162,10 +162,13 @@ class RenderRequest(BaseModel):
     # "accent": "#FF3B7F", "text_color": "#FFFFFF", "font": "anton", "position": "middle",
     # "header": true, "progress_bar": false, "beat_zoom": true}
     style: Optional[dict] = None
-    # opțional: cadre generate cu AI (Veo). Fie URL-uri semnate spre cadre deja generate (din /ai-shots),
-    # fie {"n": 3, "idea": "..."} → se generează acum (+1–3 min). Fără asset_urls → tot clipul din cadre AI.
+    # opțional: cadre generate cu AI (Gemini Omni Flash). Fie URL-uri semnate spre cadre deja generate (din
+    # /ai-shots), fie {"mode": "mix"|"only", "n": 3, "idea": "..."} → se generează acum (~1–2 min / cadru).
+    # mode "mix" (implicit): cadrele AI tăiate pe beat printre materialele voastre; "only": tot clipul din AI
+    # (materialele se ignoră; implicit 6 cadre, ca să nu se repete). Fără asset_urls → tot clipul din AI.
     ai_shot_urls: list[str] = Field(default_factory=list)
     ai_visuals: Optional[dict] = None
+    ai_mode: Optional[Literal["mix", "only"]] = None   # pentru ai_shot_urls (altfel ai_visuals.mode)
 
 
 @app.post("/render", dependencies=[Depends(auth)])
@@ -187,6 +190,9 @@ def render_endpoint(req: RenderRequest):
             ai_meta, ai_cost = make_ai_shots(req.track_id, req.concept, req.segment.model_dump().get("words"),
                                              req.ai_visuals, work)
             ai_paths = [m["path"] for m in ai_meta]
+        mode = req.ai_mode or (req.ai_visuals or {}).get("mode") or "mix"
+        if ai_paths and mode == "only":
+            assets = []                      # doar AI: fără cadrele din videoclip / poze
         t1 = time.perf_counter()
         out = work / f"{req.clip_id}.mp4"
         try:
@@ -209,7 +215,7 @@ def render_endpoint(req: RenderRequest):
         "subtitles": req.subtitles, "ai_generated_background": bool(ai_paths),
         "cost_usd": ai_cost,  # randarea e locală; costul e doar estimarea cadrelor Veo generate acum
         "render_ms": info["render_ms"], "buffer_post_id": None,
-        **({"ai_shots": [{"storage_key": m["storage_key"], "ce_arata": m.get("ce_arata")} for m in ai_meta],
+        **({"ai_mode": mode, "ai_shots": [{"storage_key": m["storage_key"], "ce_arata": m.get("ce_arata")} for m in ai_meta],
             "ai_windows": info.get("ai_windows")} if ai_paths else {}),
         "created_at": created.strftime("%Y-%m-%dT%H:%M:%SZ"), "updated_at": now,
     }
@@ -220,9 +226,10 @@ def make_ai_shots(track_id, concept, words, spec, work):
     import veo
     if not veo.available():
         raise HTTPException(400, "cadre AI cerute, dar worker-ul nu are GEMINI_API_KEY")
-    n = max(1, min(4, int(spec.get("n", 3))))
+    n = max(1, min(8, int(spec.get("n") or (6 if spec.get("mode") == "only" else 3))))
     try:
-        prompts = veo.shot_prompts(concept, words, spec.get("idea"), n, spec.get("look_hint"))
+        prompts = veo.shot_prompts(concept, words, spec.get("idea"), n, spec.get("look_hint"),
+                                   only=spec.get("mode") == "only")
         ok, cost = veo.shots(prompts, Path(work) / "ai", storage, track_id, spec.get("quality"))
     except RuntimeError as e:
         raise HTTPException(502, f"cadrele AI au eșuat: {e}") from None
@@ -234,9 +241,10 @@ class AiShotsRequest(BaseModel):
     concept: dict
     words: list[Word] = []
     idea: Optional[str] = None          # ex. match.idee de la /trends
-    n: int = Field(default=3, ge=1, le=4)
+    n: int = Field(default=3, ge=1, le=8)    # „doar AI”: 6 recomandat
     look_hint: Optional[str] = None
     quality: Optional[Literal["best", "fast", "lite"]] = None
+    mode: Literal["mix", "only"] = "mix"
 
 
 @app.post("/ai-shots", dependencies=[Depends(auth)])
@@ -248,7 +256,7 @@ def ai_shots_endpoint(req: AiShotsRequest):
     try:
         t0 = time.perf_counter()
         ok, cost = make_ai_shots(req.track_id, req.concept, [w.model_dump() for w in req.words],
-                                 {"n": req.n, "idea": req.idea, "look_hint": req.look_hint, "quality": req.quality}, work)
+                                 {"n": req.n, "idea": req.idea, "look_hint": req.look_hint, "quality": req.quality, "mode": req.mode}, work)
         print(f"ai-shots {req.track_id}: {len(ok)} cadre, ~{cost} $, {int(time.perf_counter() - t0)} s", flush=True)
     finally:
         shutil.rmtree(work, ignore_errors=True)
