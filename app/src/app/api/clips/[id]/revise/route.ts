@@ -73,7 +73,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
     const bucket = db.storage.from(env.storageBucket);
     const { data: audio } = await bucket.createSignedUrl(t.storage_key, 1800);
     if (!audio?.signedUrl) throw new Error("audio file missing in storage");
-    const { data: assets } = await db.from("assets").select("storage_key").eq("track_id", old.track_id).order("created_at").limit(20);
+    const { data: assets } = await db.from("assets").select("storage_key").eq("track_id", old.track_id).order("created_at", { ascending: false }).limit(20); // newest material first
     const assetUrls: string[] = [];
     for (const a of assets ?? []) {
       const { data } = await bucket.createSignedUrl(a.storage_key, 1800);

@@ -39,7 +39,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   if (!env.workerUrl || !env.workerToken) throw new HttpError(503, "worker not configured (WORKER_URL / WORKER_TOKEN)");
   const { id } = await ctx.params;
   const { sb, user } = await requireUser();
-  const body = (await req.json().catch(() => ({}))) as { concept_ids?: unknown; subtitles?: unknown; style?: unknown; image?: unknown; idea?: unknown; trend?: unknown; plan?: unknown; engine?: unknown; artist_ref?: unknown; cast?: unknown };
+  const body = (await req.json().catch(() => ({}))) as { concept_ids?: unknown; subtitles?: unknown; style?: unknown; image?: unknown; idea?: unknown; trend?: unknown; plan?: unknown; engine?: unknown; artist_ref?: unknown; cast?: unknown; latest_asset_only?: unknown };
   const subtitles = body.subtitles === "phrase" ? "phrase" : "word";
   const aiMode: AiMode | null = isAiMode(body.image) ? body.image : null;
   const idea = typeof body.idea === "string" && body.idea.trim() ? body.idea.trim().slice(0, 500) : null;
@@ -47,6 +47,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   const engine = isAiEngine(body.engine) ? body.engine : null;
   const artistRef = engine === "seedance" && body.artist_ref === true;
   const cast = toCast(body.cast, artistRef);
+  const latestOnly = body.latest_asset_only === true;
   const plan = body.plan && typeof body.plan === "object" ? body.plan : null;
 
   const { data: t } = await sb.from("tracks").select("id,owner_id,title,artist,status,storage_key,analysis,hook_edits").eq("id", id).maybeSingle();
@@ -101,7 +102,9 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
 
   after(async () => {
     const { data: audio } = await bucket.createSignedUrl(t.storage_key, ttl);
-    const { data: assets } = await sb.from("assets").select("storage_key").eq("track_id", id).order("created_at").limit(20);
+    // Newest material first: the renderer uses the first video as the background (montage uses all of them).
+    const { data: assets } = await sb.from("assets").select("storage_key").eq("track_id", id)
+      .order("created_at", { ascending: false }).limit(latestOnly ? 1 : 20);
     const assetUrls: string[] = [];
     for (const a of assets ?? []) {
       const { data } = await bucket.createSignedUrl(a.storage_key, ttl);
