@@ -267,9 +267,13 @@ fără artistul sau persoane reale, fără voce. Clipurile cu AI nu pleacă auto
 `VEO_MODEL` (forțează un model), `VEO_SECONDS` (6), `VEO_MAX_SHOTS_PER_DAY` (20 — plafon de cost). Per cerere: `"quality"` în `ai_visuals` / `/ai-shots`. Cadrele se păstrează în bucket la
 `ai/<track_id>/<hash>.mp4`: același prompt nu se plătește de două ori. `/health` arată `"veo": true|false`.
 
+**Două moduri** (`ai_visuals.mode`, sau `ai_mode` când trimiți `ai_shot_urls`):
+- `"mix"` (implicit): cadrele AI tăiate pe beat printre materialele voastre (videoclip / poze); implicit 3 cadre.
+- `"only"`: tot clipul din cadre AI, chiar dacă piesa are videoclip (materialele se ignoră); implicit 6 cadre, care spun o mini-poveste în ordine.
+
 **Variante:**
-1. **Într-un pas:** `/render` cu `"ai_visuals": {"n": 3, "idea": "<match.idee de la /trends>"}` → generează (+1–3 min) și randează.
-2. **Pre-generat (recomandat la demo):** `POST /ai-shots` → apoi `/render` cu `"ai_shot_urls": [<link-uri semnate spre shots[].storage_key>]`.
+1. **Într-un pas:** `/render` cu `"ai_visuals": {"mode": "mix" | "only", "idea": "<match.idee de la /trends>"}` → generează (~1–2 min / cadru, pe rând) și randează. Atenție la timeout: 3 cadre ≈ 4–6 min, 6 cadre ≈ 8–12 min.
+2. **Pre-generat (recomandat):** `POST /ai-shots` (cu `"mode"` și `"n"`) → apoi `/render` cu `"ai_shot_urls": [<link-uri semnate spre shots[].storage_key>]` și `"ai_mode": "mix" | "only"`. Randarea e apoi ~15–25 s.
 
 ```json
 POST /ai-shots
