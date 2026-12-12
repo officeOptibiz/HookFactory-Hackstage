@@ -72,7 +72,8 @@
 - [ ] **Stil per clip**: worker-ul acceptă `style` opțional în `/render` (versuri da/nu, mărime text, culori, font, poziție, bară de progres, zoom) — tabelul în `worker/README.md`. În app: câteva opțiuni la randare / re-randare (ex. „fără versuri”, „text mare”, culoare) + coloană `style jsonb` pe `clips`, ca re-randarea să păstreze setările.
 - [ ] **POV implicit fără versuri** (doar caseta POV) — de știut la demo.
 - [ ] Hook-urile pot avea acum până la ~26 s (refrenul nu mai e tăiat la jumătatea versului) — piesele analizate înainte trebuie re-analizate.
-- [ ] (de discutat) Re-randare din comentariile de la aprobare: A face `POST /revise` (comentariu → concept / stil / tăietură nouă), B leagă butonul „Refă cu comentariul”.
+- [x] **A**: `POST /revise` — comentariu → modificări (concept / template / stil / tăiere) → randare nouă. Detalii în `worker/README.md`.
+- [ ] **B**: buton „Refă cu comentariul” (la Respinge / Aprobă cu comentariu, și pe pagina de telefon) → `POST /revise` cu datele clipului + `track_words` din analiză → clip nou în `PENDING_APPROVAL`, legat de cel vechi (`revision_of`); `revision.summary` în jurnal; dacă `changed: false`, se afișează `unsupported`. DB: `clips.revision_of`, `clips.feedback`, `clips.style jsonb`.
 - [ ] Serviciul app e în US West, Supabase în EU → mutat app-ul în EU West (Railway → Settings → Region) = pagini mai rapide.
 
 **Din plan**
