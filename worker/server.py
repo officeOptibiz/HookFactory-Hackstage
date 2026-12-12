@@ -75,6 +75,34 @@ def download(url: str, max_bytes: int = MAX_AUDIO_BYTES, dest_dir: Optional[Path
     return Path(name)
 
 
+CACHE = TMP / "cache"
+CACHE_TTL_S = 6 * 3600
+
+
+def cached_download(url: str, max_bytes: int) -> Path:
+    """Ca download(), dar păstrează fișierul câteva ore: cele 9 clipuri ale unei piese folosesc
+    aceeași piesă și același videoclip, deci le descărcăm o singură dată.
+    Cheia e URL-ul fără query (link-urile semnate diferă doar prin semnătură)."""
+    import hashlib
+    CACHE.mkdir(parents=True, exist_ok=True)
+    now = time.time()
+    for old in CACHE.iterdir():  # curățenie: fișierele nefolosite de câteva ore
+        try:
+            if now - old.stat().st_atime > CACHE_TTL_S:
+                old.unlink(missing_ok=True)
+        except OSError:
+            pass
+    base = url.split("?")[0]
+    suffix = Path(base).suffix[:5] or ".bin"
+    target = CACHE / (hashlib.sha256(base.encode()).hexdigest()[:24] + suffix)
+    if target.exists() and target.stat().st_size > 0:
+        os.utime(target)
+        return target
+    tmp = download(url, max_bytes, dest_dir=CACHE)
+    os.replace(tmp, target)  # atomic: două randări simultane nu strică fișierul
+    return target
+
+
 @app.get("/health")
 def health():
     return {"ok": True, "providers": {
@@ -82,7 +110,7 @@ def health():
         "separate": os.getenv("SEPARATE_PROVIDER", "none"),
         "llm": llm_provider(),
         "storage": storage.check(),
-        "video_encoder": renderer.video_encoder(), "cpus": os.cpu_count(),
+        "video_encoder": renderer.video_encoder(), "cpus": os.cpu_count(), "cpu_limit": renderer.cpu_limit(),
     }}
 
 
@@ -141,15 +169,20 @@ def render_endpoint(req: RenderRequest):
     TMP.mkdir(exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix="job_", dir=TMP))
     try:
-        audio = download(req.audio_url, dest_dir=work)
-        assets = [download(u, MAX_ASSET_BYTES, dest_dir=work) for u in req.asset_urls]
+        t0 = time.perf_counter()
+        audio = cached_download(req.audio_url, MAX_AUDIO_BYTES)
+        assets = [cached_download(u, MAX_ASSET_BYTES) for u in req.asset_urls]
+        t1 = time.perf_counter()
         out = work / f"{req.clip_id}.mp4"
         try:
             info = renderer.render(audio, req.segment.model_dump(), req.concept, assets, out,
                                    subtitles=req.subtitles, seed=hash(req.clip_id) & 0xFFFF)
         except RuntimeError as e:
             raise HTTPException(500, f"randarea a eșuat: {str(e)[-500:]}") from None
+        t2 = time.perf_counter()
         key = storage.put(out, f"clips/{req.track_id}/{req.clip_id}.mp4")
+        print(f"render {req.clip_id} [{template}]: descărcare {int((t1 - t0) * 1000)} ms, "
+              f"randare {info['render_ms']} ms, upload {int((time.perf_counter() - t2) * 1000)} ms", flush=True)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")

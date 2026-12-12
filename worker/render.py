@@ -21,6 +21,8 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
+import shots as shots_lib
+
 W, H, FPS = 1080, 1920, 30
 FONTS = Path(__file__).resolve().parent / "fonts"  # incluse în repo (OFL), merg identic pe Mac și pe Railway
 FONT_BOLD = os.getenv("RENDER_FONT", str(FONTS / "Poppins-ExtraBold.ttf"))
@@ -50,6 +52,25 @@ def run(cmd):
 def probe_duration(path):
     out = run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)])
     return float(out.strip())
+
+
+@lru_cache(maxsize=1)
+def cpu_limit():
+    """Câte procesoare are de fapt containerul (cgroup), nu câte are mașina gazdă.
+    Pe Railway os.cpu_count() vede toată mașina; ffmpeg pornea prea multe fire și se sufoca."""
+    env = os.getenv("RENDER_THREADS")
+    if env:
+        return max(1, int(env))
+    try:
+        quota, period = Path("/sys/fs/cgroup/cpu.max").read_text().split()[:2]
+        if quota != "max":
+            return max(1, round(int(quota) / int(period)))
+    except (OSError, ValueError):
+        pass
+    try:
+        return max(1, len(os.sched_getaffinity(0)))
+    except AttributeError:
+        return os.cpu_count() or 1
 
 
 @lru_cache(maxsize=1)
@@ -306,6 +327,54 @@ def overlay_track(tmp, seg, header, style, subtitles, dur):
 # ---------- fundal ----------
 
 COVER = f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,fps={FPS},format=yuv420p"
+SHOT_EDGE = 0.15   # evităm primele / ultimele imagini ale unui cadru (resturi de tranziție)
+
+
+def video_shots(path):
+    """Cadrele videoclipului + poziția artistului (cache lângă fișier). None dacă analiza nu merge."""
+    try:
+        return shots_lib.analyze(path)
+    except Exception as e:
+        print(f"! analiza cadrelor a eșuat pentru {Path(path).name}: {e}", file=sys.stderr)
+        return None
+
+
+def reframe(info, shot):
+    """Decupaj 9:16 din cadrul original, centrat pe fața principală (sau pe centru), apoi la 1080x1920."""
+    x, cw = shots_lib.crop_x(info, shot.get("face_cx") if shot else None)
+    if cw >= info["width"]:
+        return COVER
+    return f"crop={cw}:{info['height']}:{x}:0,{COVER}"
+
+
+def clean_shots(videos):
+    """Toate cadrele utilizabile din videoclipuri: (video, info, shot)."""
+    pool = []
+    for v in videos:
+        info = video_shots(v)
+        if not info:
+            continue
+        for s in info["shots"]:
+            if not s["black"] and s["end"] - s["start"] >= 0.8:
+                pool.append((v, info, s))
+    return pool
+
+
+def pick_shot(pool, d, used, rnd):
+    """Alege un cadru întreg pentru o bucată de d secunde: întâi cele cu artistul în cadru și
+    suficient de lungi, fără repetiții; bucata începe în interiorul cadrului, deci fără tăieturi la mijloc."""
+    def fits(item):
+        s = item[2]
+        return s["end"] - s["start"] - 2 * SHOT_EDGE >= d
+    free = [it for it in pool if id(it[2]) not in used]
+    cands = [it for it in free if fits(it)] or [it for it in pool if fits(it)] or \
+        sorted(pool, key=lambda it: it[2]["end"] - it[2]["start"], reverse=True)[:3]
+    weights = [3.0 if it[2]["faces"] else 1.0 for it in cands]
+    v, info, s = rnd.choices(cands, weights=weights, k=1)[0]
+    used.add(id(s))
+    room = max(0.0, (s["end"] - s["start"]) - 2 * SHOT_EDGE - d)
+    off = s["start"] + SHOT_EDGE + rnd.uniform(0.0, room)
+    return v, info, s, off
 
 
 def beats_in(path, start, dur):
@@ -328,17 +397,25 @@ def background(inputs, filters, assets, seg, dur, style, audio_path, track_durat
         cuts = [c for k, c in enumerate(cuts) if k == 0 or c - cuts[k - 1] >= 0.5 or c == dur]
         rnd = random.Random(seed)
         labels = []
+        pool = clean_shots(videos)
+        used = set()
         for k, (a, b) in enumerate(zip(cuts, cuts[1:])):
             d = b - a
-            if videos:
+            if pool:
+                v, info, shot, off = pick_shot(pool, d, used, rnd)
+                inputs += ["-ss", f"{off:.3f}", "-t", f"{d:.3f}", "-i", str(v)]
+                vf = reframe(info, shot)
+            elif videos:
                 v = videos[k % len(videos)]
                 vd = probe_duration(v)
                 off = rnd.uniform(0.05, 0.9) * max(0.0, vd - d)
                 inputs += ["-ss", f"{off:.3f}", "-t", f"{d:.3f}", "-i", str(v)]
+                vf = COVER
             else:
                 inputs += ["-loop", "1", "-t", f"{d:.3f}", "-i", str(images[k % len(images)])]
+                vf = COVER
             idx = inputs.count("-i") - 1
-            filters.append(f"[{idx}:v]{COVER},trim=duration={d:.3f},setpts=PTS-STARTPTS[m{k}]")
+            filters.append(f"[{idx}:v]{vf},trim=duration={d:.3f},setpts=PTS-STARTPTS[m{k}]")
             labels.append(f"[m{k}]")
         filters.append(f"{''.join(labels)}concat=n={len(labels)}:v=1:a=0,eq=contrast=1.08:saturation=1.15[bg]")
         return "[bg]"
@@ -347,6 +424,19 @@ def background(inputs, filters, assets, seg, dur, style, audio_path, track_durat
         v = videos[0]
         vd = probe_duration(v)
         if track_duration and abs(vd - track_duration) <= 2.0:  # videoclipul piesei: aceleași cadre ca sunetul
+            info = video_shots(v)
+            pieces = shots_lib.shots_between(info, start, start + dur) if info else []
+            if len(pieces) > 1 or (pieces and info):
+                # fiecare cadru al videoclipului cu decupajul lui 9:16 (centrat pe artist)
+                labels = []
+                for k, (a, b, shot) in enumerate(pieces):
+                    inputs += ["-ss", f"{a:.3f}", "-t", f"{b - a:.3f}", "-i", str(v)]
+                    idx = inputs.count("-i") - 1
+                    filters.append(f"[{idx}:v]{reframe(info, shot)},trim=duration={b - a:.3f},setpts=PTS-STARTPTS[p{k}]")
+                    labels.append(f"[p{k}]")
+                filters.append(f"{''.join(labels)}concat=n={len(labels)}:v=1:a=0,"
+                               f"eq=brightness=-0.05:saturation=1.1,vignette=PI/5[bg]")
+                return "[bg]"
             inputs += ["-ss", f"{start:.3f}", "-t", f"{dur:.3f}", "-i", str(v)]
         else:
             inputs += ["-stream_loop", "-1", "-t", f"{dur:.3f}", "-i", str(v)]
@@ -435,9 +525,19 @@ def render(audio_path, seg, concept, assets, out_path, subtitles="word", seed=0)
         venc = ["-c:v", enc, "-b:v", "8M"] if enc != "libx264" else ["-c:v", "libx264", "-preset", os.getenv("X264_PRESET", "veryfast"), "-crf", "21"]
         out_path = Path(out_path)
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        run(["ffmpeg", "-hide_banner", "-y", *inputs, "-filter_complex", ";".join(filters),
+        threads = str(cpu_limit())
+        # fiecare intrare video are decodorul ei; la montaj sunt ~20 de intrări → limităm firele pe intrare
+        n_in = max(1, inputs.count("-i"))
+        per_in = str(max(1, min(4, cpu_limit() // n_in or 1)))
+        fixed = []
+        for k, a in enumerate(inputs):
+            if a == "-i" and inputs[k - 1] not in ("-threads",):
+                fixed += ["-threads", per_in]
+            fixed.append(a)
+        inputs = fixed
+        run(["ffmpeg", "-hide_banner", "-y", "-filter_complex_threads", threads, *inputs, "-filter_complex", ";".join(filters),
              "-map", "[v]", "-map", "[a]", *venc, "-r", str(FPS), "-pix_fmt", "yuv420p",
-             "-c:a", "aac", "-b:a", "192k", "-t", f"{dur:.3f}", "-movflags", "+faststart", str(out_path)])
+             "-c:a", "aac", "-b:a", "192k", "-t", f"{dur:.3f}", "-threads", threads, "-movflags", "+faststart", str(out_path)])
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     return {"duration_s": round(probe_duration(out_path), 3), "render_ms": int((time.perf_counter() - t_start) * 1000)}
