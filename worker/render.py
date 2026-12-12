@@ -112,7 +112,7 @@ def phrases(words, start, end):
         else:
             merged.append(ph)
     # o primă frază de 1-2 cuvinte (coada versului dinaintea hook-ului) se lipește de următoarea
-    if len(merged) > 1 and len(merged[0]) <= 2:
+    if len(merged) > 1 and len(merged[0]) <= 2 and not merged[0][0]["w"][:1].isupper():
         merged[1] = merged[0] + merged[1]
         merged.pop(0)
 
@@ -126,7 +126,15 @@ def phrases(words, start, end):
     return out
 
 
+def strip_unsupported(text):
+    """Scoate emoji și simbolurile pe care fontul text nu le are (altfel apar ca pătrățele)."""
+    out = "".join(ch for ch in text if not (ord(ch) >= 0x1F000 or 0x2600 <= ord(ch) <= 0x27BF
+                                            or ord(ch) in (0xFE0F, 0x200D) or 0x2B00 <= ord(ch) <= 0x2BFF))
+    return " ".join(out.split())
+
+
 def draw_header(d, text, style):
+    text = strip_unsupported(text or "")
     if not text:
         return
     if style == "pov":  # cutie albă cu text negru, ca pe TikTok
