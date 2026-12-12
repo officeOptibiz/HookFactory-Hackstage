@@ -288,12 +288,18 @@ def cached_transcribe(path, provider):
     return prov, words
 
 
-def analyze(path, track_id="trk_local", provider=None, vocals_path=None, use_llm=True):
+def analyze(path, track_id="trk_local", provider=None, vocals_path=None, use_llm=True, timings=None):
+    """`timings` (dict, opțional) primește duratele în ms: transcribe, analyze, llm."""
+    import time
+    timings = {} if timings is None else timings
+    t0 = time.perf_counter()
     y, sr = librosa.load(path, sr=SR, mono=True)
     duration = len(y) / sr
     tempo, beat_times, energy, repetition = audio_features(y, sr)
 
+    t1 = time.perf_counter()
     provider, words = cached_transcribe(vocals_path or path, provider)
+    t2 = time.perf_counter()
     rows = score_windows(candidate_windows(beat_times, duration), energy, repetition, words)
     pool = candidates_by_kind(rows, bool(words))
     for c in pool:
@@ -301,13 +307,17 @@ def analyze(path, track_id="trk_local", provider=None, vocals_path=None, use_llm
         c["lyrics"] = " ".join(w["w"] for w in c["words"])
 
     hooks, picker = [], "signal"
+    t3 = time.perf_counter()
     if pool and use_llm:
         try:
             hooks, picker = pick_by_llm(pool, tempo, duration), "llm"
         except Exception as e:  # LLM-ul e opțional: fără el alegem din semnal
             print(f"! LLM indisponibil ({e}); aleg din semnal", file=sys.stderr)
+    t4 = time.perf_counter()
     if pool and not hooks:
         hooks = pick_by_signal(pool)
+    ms = lambda a, b: int((b - a) * 1000)
+    timings.update(transcribe=ms(t1, t2), analyze=ms(t0, t1) + ms(t2, t3), llm=ms(t3, t4))
     print(f"  {len(pool)} candidați ({', '.join(c['kind'] for c in pool)}), ales de: {picker}", file=sys.stderr)
 
     segments = []
