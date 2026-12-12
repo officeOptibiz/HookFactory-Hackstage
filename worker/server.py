@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Literal, Optional
 
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
@@ -199,6 +199,108 @@ def render_endpoint(req: RenderRequest):
         "render_ms": info["render_ms"], "buffer_post_id": None,
         "created_at": created.strftime("%Y-%m-%dT%H:%M:%SZ"), "updated_at": now,
     }
+
+
+class ReviseRequest(RenderRequest):
+    """Ca /render, plus comentariul. `clip_id` e id-ul clipului NOU (versiunea revizuită);
+    `segment`, `concept`, `style` sunt cele ale clipului comentat. `track_words` (toate cuvintele piesei,
+    din analiză) e opțional: fără el, tăietura se poate doar scurta, nu și lungi."""
+    feedback: str = Field(min_length=2, max_length=1000)
+    revision_of: Optional[str] = None
+    track_words: Optional[list[Word]] = None
+    track_duration_s: Optional[float] = None
+
+
+@app.post("/revise", dependencies=[Depends(auth)])
+def revise_endpoint(req: ReviseRequest):
+    """Comentariu → modificări (AI, din opțiuni fixe) → randare nouă. Întoarce {clip, revision}.
+    Dacă nimic din comentariu nu se poate aplica: clip = null și revision.changed = false (fără randare)."""
+    import revise as reviser
+    seg = req.segment.model_dump()
+    try:
+        plan, concept, style, new_seg = reviser.revise(
+            req.feedback, req.concept, req.style, seg,
+            [w.model_dump() for w in req.track_words] if req.track_words else None, req.track_duration_s)
+    except RuntimeError as e:
+        raise HTTPException(502, f"interpretarea comentariului a eșuat: {e}") from None
+    did_change = reviser.changed(req.concept, req.style, seg, concept, style, new_seg)
+    revision = {
+        "revision_of": req.revision_of, "feedback": req.feedback, "summary": plan["rezumat"],
+        "changed": did_change, "unsupported": plan["nu_se_poate"],
+        "concept": concept, "style": style,
+        "segment": {"id": new_seg["id"], "start_s": new_seg["start_s"], "end_s": new_seg["end_s"]},
+    }
+    if not did_change:
+        return {"clip": None, "revision": revision}
+    render_req = RenderRequest(
+        clip_id=req.clip_id, track_id=req.track_id, audio_url=req.audio_url,
+        segment=RenderSegment(**{**new_seg, "beats_s": seg.get("beats_s")}), concept=concept,
+        asset_urls=req.asset_urls, subtitles=req.subtitles, style=style or None)
+    clip = render_endpoint(render_req)
+    print(f"revise {req.revision_of} -> {req.clip_id}: {plan['rezumat']}", flush=True)
+    return {"clip": clip, "revision": revision}
+
+
+class WatermarkRequest(BaseModel):
+    track_id: str
+    audio_url: str
+    recipient: str = Field(min_length=1, max_length=200)
+    message_bits: Optional[str] = Field(default=None, pattern="^[01]{16}$")   # opțional; altfel aleator
+    watermark_id: Optional[str] = None
+
+
+@app.post("/watermark", dependencies=[Depends(auth)])
+def watermark_endpoint(req: WatermarkRequest):
+    """Preview cu watermark inaudibil unic per destinatar → mp3 în bucket. Aplicația salvează rândul în `watermarks`."""
+    import uuid
+    import watermark as wm
+    bits = req.message_bits or wm.random_bits()
+    wid = req.watermark_id or f"wm_{uuid.uuid4().hex[:8]}"
+    TMP.mkdir(exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix="wm_", dir=TMP))
+    try:
+        t0 = time.perf_counter()
+        audio = cached_download(req.audio_url, MAX_AUDIO_BYTES)
+        out = work / f"{wid}.mp3"
+        try:
+            wm.embed(audio, out, bits)
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(500, f"watermark eșuat: {str(e)[-300:]}") from None
+        key = storage.put(out, f"previews/{req.track_id}/{wid}.mp3")
+        print(f"watermark {wid} ({req.recipient}): {int((time.perf_counter() - t0) * 1000)} ms", flush=True)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    return {"watermark_id": wid, "track_id": req.track_id, "recipient": req.recipient,
+            "message_bits": bits, "storage_key": key}
+
+
+@app.post("/detect", dependencies=[Depends(auth)])
+def detect_endpoint(file: UploadFile = File(...), candidates: Optional[str] = Form(None)):
+    """Fișierul găsit (mp3 / m4a / wav / mp4 / ...) → {detected, confidence, message_bits}.
+    `candidates` (opțional, recomandat): message_bits cunoscute, separate prin virgulă (ex. toate din `watermarks`
+    pentru piesă) → se alege destinatarul cel mai probabil; mult mai sigur pe fragmente scurte."""
+    import watermark as wm
+    cands = [c.strip() for c in (candidates or "").replace(" ", ",").split(",") if c.strip()]
+    if any(len(c) != 16 or set(c) - {"0", "1"} for c in cands):
+        raise HTTPException(400, "candidates: șiruri de 16 caractere 0/1, separate prin virgulă")
+    TMP.mkdir(exist_ok=True)
+    suffix = Path(file.filename or "x.mp3").suffix[:8] or ".bin"
+    fd, tmp = tempfile.mkstemp(prefix="det_", suffix=suffix, dir=TMP)
+    try:
+        size = 0
+        with os.fdopen(fd, "wb") as f:
+            while chunk := file.file.read(1 << 20):
+                size += len(chunk)
+                if size > MAX_ASSET_BYTES:
+                    raise HTTPException(413, "fișier prea mare")
+                f.write(chunk)
+        try:
+            r = wm.detect(tmp, cands or None)
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(400, f"nu pot citi audio din fișier: {str(e)[-200:]}") from None
+    finally:
+        Path(tmp).unlink(missing_ok=True)
+    return r
 
 
 @app.get("/files/{key:path}", dependencies=[Depends(auth)])

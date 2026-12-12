@@ -72,8 +72,15 @@
 - [ ] **Stil per clip**: worker-ul acceptă `style` opțional în `/render` (versuri da/nu, mărime text, culori, font, poziție, bară de progres, zoom) — tabelul în `worker/README.md`. În app: câteva opțiuni la randare / re-randare (ex. „fără versuri”, „text mare”, culoare) + coloană `style jsonb` pe `clips`, ca re-randarea să păstreze setările.
 - [ ] **POV implicit fără versuri** (doar caseta POV) — de știut la demo.
 - [ ] Hook-urile pot avea acum până la ~26 s (refrenul nu mai e tăiat la jumătatea versului) — piesele analizate înainte trebuie re-analizate.
-- [ ] (de discutat) Re-randare din comentariile de la aprobare: A face `POST /revise` (comentariu → concept / stil / tăietură nouă), B leagă butonul „Refă cu comentariul”.
+- [x] **A**: `POST /revise` — comentariu → modificări (concept / template / stil / tăiere) → randare nouă. Detalii în `worker/README.md`.
+- [ ] **B**: buton „Refă cu comentariul” (la Respinge / Aprobă cu comentariu, și pe pagina de telefon) → `POST /revise` cu datele clipului + `track_words` din analiză → clip nou în `PENDING_APPROVAL`, legat de cel vechi (`revision_of`); `revision.summary` în jurnal; dacă `changed: false`, se afișează `unsupported`. DB: `clips.revision_of`, `clips.feedback`, `clips.style jsonb`.
 - [ ] Serviciul app e în US West, Supabase în EU → mutat app-ul în EU West (Railway → Settings → Region) = pagini mai rapide.
+
+- [x] **A**: `POST /watermark` + `POST /detect` (watermark audio per destinatar, rezistă la MP3/AAC și fragmente de 10–15 s). Detalii în `worker/README.md`.
+- [ ] **B**: pagina Scurgeri pe date reale: buton „Trimite preview” (destinatar) → `/watermark` → rând în `watermarks` + link semnat; upload fișier găsit → `/detect` cu `candidates` = toate `message_bits` ale piesei → arată destinatarul.
+
+- [x] **A**: clipurile de demo pre-generate + kitul de test pentru scurgeri, în bucket (lista în `worker/README.md` → „Materiale de demo”). README-ul principal: lista completă de tool-uri AI, librării, licențe.
+- [ ] **B**: pentru pasul 8 din demo, rândurile din `watermarks` pentru cele 3 preview-uri de test (valorile sunt în `worker/README.md`), ca pagina Scurgeri să arate destinatarul.
 
 **Din plan**
 - [ ] Afișare `kind` (Refren / Drop / Strofă) și `reason` pe hook; hook-ul pe forma de undă

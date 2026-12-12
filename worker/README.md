@@ -150,3 +150,70 @@ Exemplu: `"style": {"lyrics": "none", "accent": "#FF3B7F", "font": "anton", "tex
 Valorile invalide sunt ignorate (se folosește implicitul), deci un `style` greșit nu strică randarea.
 
 CLI: `python render.py ... --style '{"lyrics":"none","accent":"#FF3B7F"}'`.
+
+## Re-randare din comentarii: `POST /revise`
+
+Comentariul de la aprobare / respingere („text mai mare”, „fără versuri”, „scoate ultimul vers”, „mai energic”,
+„culori roz, textul la mijloc”) → AI-ul alege modificări **doar dintr-o listă fixă** (concept, template, `style`,
+tăiere pe versuri sau ±4 s la capete) → aplicarea e deterministă → randare nouă, urcată în bucket.
+AI-ul nu poate inventa versuri și nu poate muta hook-ul în altă parte a piesei.
+
+**Cerere** = aceeași ca la `/render` (cu datele clipului comentat: `segment`, `concept`, `style`), plus:
+
+| Câmp | |
+|---|---|
+| `clip_id` | id-ul clipului **nou** (versiunea revizuită) |
+| `feedback` | comentariul, text liber |
+| `revision_of` | id-ul clipului comentat (opțional, apare în răspuns) |
+| `track_words`, `track_duration_s` | opțional: toate cuvintele piesei (`analysis.words`) — fără ele, hook-ul se poate doar scurta, nu și lungi |
+
+**Răspuns**: `{"clip": <clip.schema, ca la /render> | null, "revision": {...}}`
+
+```json
+"revision": {
+  "revision_of": "clp_123", "feedback": "scoate ultimul vers și fă textul mai mare",
+  "summary": "Am scos ultimul vers și am mărit textul afișat pe ecran.",
+  "changed": true, "unsupported": [],
+  "concept": { ... conceptul nou ... }, "style": { "text_scale": 1.3 },
+  "segment": { "id": "seg_1", "start_s": 24.242, "end_s": 41.66 }
+}
+```
+
+- `changed: false` + `clip: null` → nimic din comentariu nu se poate aplica (ex. „alt videoclip cu Alina pe plajă”); `unsupported` spune ce anume. Aplicația afișează asta, fără randare.
+- `summary` e scris pentru jurnalul de aprobări.
+- Timp: ~2 s interpretarea + randarea obișnuită (~15–25 s pe Railway).
+
+## Watermark audio per destinatar: `POST /watermark`, `POST /detect`
+
+Fiecare preview trimis în afară (jurat, studio, radio) primește un watermark **inaudibil, unic** (16 biți).
+Când piesa apare online, se urcă fișierul găsit și aflăm din ce link a scăpat.
+
+Metodă proprie (spread-spectrum, fără ML, `worker/watermark.py`): variații de ±1.5 dB în benzi înguste între 1 și 9 kHz, cu semn
+pseudo-aleator în timp, după cheia secretă `WATERMARK_KEY` (setată pe Railway). **Rezistă la** re-encodare MP3 / AAC,
+tăieri (fragmente de 10–15 s), mono, schimbări de volum și EQ. Fără `WATERMARK_KEY` se folosește o cheie demo.
+*(În plan era AudioSeal; l-am înlocuit: fără PyTorch în container, iar varianta proprie a ieșit mai robustă pe fragmente scurte.)*
+
+**`POST /watermark`** (JSON) — ~7 s pe piesă întreagă
+```json
+{ "track_id": "trk_1", "audio_url": "<signed url>", "recipient": "jurat-1" }
+```
+→ `{ "watermark_id": "wm_ab12cd34", "track_id": "trk_1", "recipient": "jurat-1", "message_bits": "0011111100001110", "storage_key": "previews/trk_1/wm_ab12cd34.mp3" }`
+Aplicația inserează rândul în `watermarks` (id, track_id, recipient, message_bits, storage_key) și dă destinatarului un link semnat
+spre `storage_key`. Opțional se pot trimite `message_bits` / `watermark_id` proprii (la coliziune pe `message_bits UNIQUE`, se reapelează).
+
+**`POST /detect`** (multipart) — < 1 s
+- `file`: fișierul găsit (mp3, m4a, wav, chiar mp4 de pe TikTok)
+- `candidates` (opțional, **recomandat**): `message_bits` cunoscute, separate prin virgulă — de ex. toate din `watermarks` pentru piesa respectivă.
+→ `{ "detected": true, "confidence": 0.87, "message_bits": "0011111100001110", ... }` → aplicația caută `message_bits` în `watermarks` și arată destinatarul.
+`detected: false` → fișierul nu are watermark-ul nostru (sau e prea scurt / prea distorsionat).
+
+## Materiale de demo pre-generate (bucket `hookfactory-private`)
+
+| Cheie | Ce e |
+|---|---|
+| `demo/din-trecut/piesa.mp3`, `demo/din-trecut/videoclip.mp4` | piesa și videoclipul de demo |
+| `demo/din-trecut/clips/con_<hook>_<n>.mp4` | cele 9 clipuri (3 hook-uri × karaoke / POV / montaj), randate cu codul final — rezervă dacă randarea live pică |
+| `previews/trk_railwaytest/wm_*.mp3` | 3 preview-uri cu watermark (făcute pe Railway, cu cheia de acolo): `jurat-1` 0000011011111011, `studio-mix` 0111110001000011, `radio-promo` 0110000111011101 |
+| `demo/din-trecut/fisier_scurs_test.m4a` | 15 s din preview-ul `studio-mix`, re-encodat AAC → `/detect` trebuie să arate **studio-mix** (verificat: încredere 0.96) |
+
+Copii locale (negitate): `worker/out/demo/` (+ `leak_kit.json` cu maparea).

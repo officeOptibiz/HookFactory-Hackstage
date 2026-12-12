@@ -2,7 +2,7 @@
 
 Urci o piesă, AI-ul găsește hook-ul din semnalul audio și din versuri, propune concepte și randează clipuri 9:16 cu subtitrări din materialele artistului. Artistul sau labelul aprobă de pe telefon, iar clipurile aprobate intră în coada Buffer.
 
-Pipeline gândit pentru piese nelansate: stocare privată, link-uri semnate care expiră, aprobare obligatorie, jurnal de aprobări, watermark audio per destinatar (AudioSeal).
+Pipeline gândit pentru piese nelansate: stocare privată, link-uri semnate care expiră, aprobare obligatorie, jurnal de aprobări, watermark audio inaudibil per destinatar (detectează din al cui link a scăpat o piesă).
 
 Provocarea: Content & Production / Jackpot („Automated content for artists”).
 
@@ -10,7 +10,7 @@ Provocarea: Content & Production / Jackpot („Automated content for artists”)
 
 | Folder | Cine | Ce |
 |---|---|---|
-| `/worker` | A | Python (FastAPI): Demucs, mlx-whisper, librosa, LLM, ffmpeg, AudioSeal |
+| `/worker` | A | Python (FastAPI): transcriere + aliniere versuri, analiză audio (librosa), LLM, randare ffmpeg cu tăieturi pe cadre și decupaj pe fața artistului, re-randare din comentarii, watermark audio |
 | `/app` | B | Next.js: UI-ul complet (din Claude Design) + API. Merge în modul **mock** până vine backend-ul |
 | `/n8n` | B | workflow-uri exportate |
 | `/contracts` | amândoi | scheme JSON, tabele DB, stări, endpoint-uri, fixtures |
@@ -86,7 +86,7 @@ Proiect Supabase `hackstage` (eu-west-1). Ține tot: conturi (Auth), Postgres, f
   | `tracks/<user_id>/<track_id>/original.<ext>` | browserul (upload) | proprietarul |
   | `assets/<user_id>/<track_id>/<asset_id>.<ext>` | browserul (poze / video artist) | proprietarul |
   | `clips/<track_id>/<clip_id>.mp4` | worker-ul (chei S3) | cine poate citi piesa |
-  | `previews/<track_id>/<wm_id>.mp3` | worker-ul (AudioSeal) | cine poate citi piesa |
+  | `previews/<track_id>/<wm_id>.mp3` | worker-ul (`/watermark`) | cine poate citi piesa |
   | `demo/…` | — | toți userii logați |
 
   Maxim 50 MB per fișier. Fișierele ies doar prin link-uri semnate care expiră.
@@ -96,16 +96,9 @@ Proiect Supabase `hackstage` (eu-west-1). Ține tot: conturi (Auth), Postgres, f
   - `POST /api/tracks/:id/render` → pentru fiecare concept: `start_render()` (clip în `RENDERING`) → worker `POST /render` (piesă + materiale ca link-uri semnate) → worker urcă `clips/<track>/<clip>.mp4` în bucket → `finish_render()` (clip în `PENDING_APPROVAL`, sau înapoi în `DRAFT` dacă a eșuat). Totul intră în jurnal.
   - Preview video: `GET /api/clips/:id/video` dă un link semnat de 15 min. Pe pagina de magic link merge doar dacă app-ul are `SUPABASE_SECRET_KEY` (server).
 
-### Worker live (Mac + tunel)
+### Worker live (Railway)
 
-Worker-ul rulează pe Mac (h264_videotoolbox; transcrierea și AI-ul prin OpenAI). Railway îl apelează printr-un tunel HTTPS (urmează mutarea worker-ului pe Railway, vezi `worker/README.md`):
-
-```bash
-cd worker && source venv/bin/activate && uvicorn server:app --host 127.0.0.1 --port 8000
-cloudflared tunnel --url http://127.0.0.1:8000      # dă un https://….trycloudflare.com
-```
-
-Pe Railway (serviciul app): `WORKER_URL` = adresa tunelului, `WORKER_TOKEN` = același ca în `.env` de pe Mac. În `.env` de pe Mac: `WORKER_TOKEN` și `S3_*` (cheie S3 din Supabase → Storage → S3 Configuration), ca worker-ul să urce clipurile în bucket. Adresa `trycloudflare` se schimbă la fiecare pornire: actualizează `WORKER_URL`.
+Worker-ul rulează pe Railway (serviciul `worker`, regiunea EU West, Docker din `worker/Dockerfile`), la `https://worker-production-cd6a757f.up.railway.app`. Aplicația îl cheamă cu `WORKER_URL` + `WORKER_TOKEN`. Detalii, timpi și rulare locală: [`worker/README.md`](worker/README.md).
 
 Tot ce citește interfața trece prin `src/lib/data.ts`: fără variabilele Supabase merge pe date demo (`mock`), cu ele citește din `src/lib/live.ts`.
 
@@ -133,8 +126,28 @@ Culori: fundal `#0A0A0C`, accent `#C8FF2E`, secundar `#9B8CFF`. Fonturi: Space G
 
 ## Librării și tool-uri AI
 
+### Tool-uri AI folosite la construirea proiectului
+- **Claude Code** (Anthropic): codul din `/app` (conversia ecranelor în React, stilurile, stratul de date, API-ul) și din `/worker` (analiză, randare, watermark, endpoint-uri, Docker, deploy), plus documentația. Fiecare commit scris cu Claude are `Co-Authored-By: Claude`.
+- **Claude Design**: ecranele aplicației (exportul e în `/design`).
+
+### AI în produs (la rulare)
+| Etapă | Model / tool | Unde |
+|---|---|---|
+| Transcriere versuri cu timpi pe cuvânt | OpenAI `whisper-1` + `gpt-4o-transcribe`; local, opțional: `mlx-whisper` (whisper-large-v3-turbo) | `worker/transcribe.py` |
+| Corectarea versurilor transcrise | OpenAI `gpt-5.4` (sau versurile date de artist, aliniate Needleman-Wunsch) | `worker/lyrics.py`, `worker/align.py` |
+| Alegerea hook-urilor + explicația | OpenAI `gpt-5.4-mini`, pe candidați calculați din semnal (energie, repetiție, beat) | `worker/analyze.py` |
+| Concepte (text pe ecran, descriere, hashtag-uri) | OpenAI `gpt-5.4-mini`, JSON validat după schemă | `worker/concepts.py` |
+| Re-randare din comentarii | OpenAI `gpt-5.4-mini`, alege doar din opțiuni fixe | `worker/revise.py` |
+| Detecția fețelor pentru decupajul 9:16 | YuNet (OpenCV, MIT) | `worker/shots.py`, `worker/models/` |
+
+**Fără AI generativ în imagine sau sunet:** clipurile sunt montate din videoclipul / materialele artistului, iar textul e randat de noi. Nu generăm voci, fețe sau imagini. Tăieturile pe cadre, watermark-ul audio și randarea sunt algoritmi deterministici scriși de noi.
+
+### Librării
 - **Aplicație:** Next.js 16, React 19, TypeScript, `@supabase/supabase-js`, `@supabase/ssr`.
-- **Design:** ecranele au fost făcute în Claude Design (exportul e în `/design`).
-- **Cod generat cu AI:** UI-ul din `/app` (conversia ecranelor în React, stilurile, stratul de date și API-ul mock) e scris cu Claude Code.
-- **Worker:** vezi `worker/requirements.txt`.
-- Lista completă se completează până la draft (19:00).
+- **Worker:** FastAPI, uvicorn, librosa, numpy, scipy, soundfile, OpenCV (headless), Pillow, boto3, jsonschema, openai, python-dotenv, python-multipart (`worker/requirements.txt`); ffmpeg (libx264 pe Railway, h264_videotoolbox pe Mac).
+- **Infrastructură:** Supabase (Auth, Postgres, Storage), Railway (app + worker).
+
+### Licențe pentru resurse incluse
+- Fonturi Poppins și Anton: SIL Open Font License (`worker/fonts/OFL-*.txt`).
+- Modelul YuNet: MIT (`worker/models/LICENSE-yunet.txt`).
+- Piesa și videoclipul de demo (The Motans): folosite cu acordul artistului / organizatorilor; nu sunt incluse în repo.
