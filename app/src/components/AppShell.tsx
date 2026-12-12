@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { activeNav, NAV_BOTTOM, NAV_TOP, type NavItem } from "@/lib/routes";
+import { activeNav, NAV_BOTTOM, NAV_CAMPAIGNS, NAV_TOP, type NavItem } from "@/lib/routes";
 import { Icon, Logo } from "./Icon";
 
 function NavList({ title, items, active }: { title: string; items: NavItem[]; active: NavItem["id"] | null }) {
@@ -57,6 +57,7 @@ export function AppShell({ children, user }: { children: React.ReactNode; user?:
           </Link>
         </div>
         <NavList title="CONȚINUT" items={NAV_TOP} active={active} />
+        <NavList title="CAMPANII" items={NAV_CAMPAIGNS} active={active} />
         <NavList title="CONTROL" items={NAV_BOTTOM} active={active} />
         <div className="sidebar-foot">
           {user ? (
