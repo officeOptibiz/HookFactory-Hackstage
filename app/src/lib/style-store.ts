@@ -7,7 +7,7 @@ import { useSyncExternalStore } from "react";
  * The panel holds every choice (what, image, text look); nothing is stored between renders here:
  * the server keeps each concept's last style for "Re-randează".
  */
-export type ImageMode = "video" | "mix" | "only";
+export type ImageMode = "video" | "mix" | "only" | "secventa";
 export type RenderPreset =
   | { kind: "all" }
   | { kind: "concepts"; conceptIds: string[] }

@@ -9,15 +9,24 @@ type PanelConcept = { id: string; segmentId?: string; kind: string; title: strin
 type PanelHook = { segmentId?: string; label: string; range: string };
 
 const MAX_CLIPS = 9;
-/** Worker caps AI generation at 20 shots / day: mix = 3 shots / clip, only = 6 (same limits as the render route). */
-const AI_MAX: Record<Exclude<ImageMode, "video">, number> = { mix: 4, only: 2 };
-const AI_USD: Record<Exclude<ImageMode, "video">, number> = { mix: 1.8, only: 3.6 }; // ~0.10 $/s × 6 s × shots
-const MIN_PER_CLIP: Record<ImageMode, number> = { video: 0.4, mix: 4, only: 10 };
+/** Worker caps AI generation at 20 shots / day (same limits as the render route). */
+const AI_MAX: Record<Exclude<ImageMode, "video">, number> = { mix: 4, only: 2, secventa: 2 };
+const AI_USD: Record<Exclude<ImageMode, "video">, number> = { mix: 1.8, only: 3.6, secventa: 2.2 }; // ~0.10 $/s of AI video
+const MIN_PER_CLIP: Record<ImageMode, number> = { video: 0.4, mix: 5, only: 12, secventa: 9 };
+
+type Plan = {
+  mode: string;
+  intelegere?: { poveste_piesa?: string; stare?: string; ritm_vizual?: string } | null;
+  cadre?: { vers?: string; ce_arata?: string; prompt: string }[];
+  secventa?: { inceput: string; continuare: string; secunde: number[]; ce_arata?: string };
+  cost_estimat_usd?: number; minute_estimate?: number[];
+};
 
 const IMAGE: { v: ImageMode; label: string; hint: string }[] = [
   { v: "video", label: "Videoclip", hint: "cadrele din videoclipul / pozele artistului" },
   { v: "mix", label: "Videoclip + cadre AI", hint: "3 cadre AI pe beat printre cadrele reale" },
-  { v: "only", label: "Doar AI", hint: "tot clipul din 6 cadre AI (și fără videoclip)" },
+  { v: "secventa", label: "Plan-secvență AI", hint: "un singur cadru AI continuu pe tot hook-ul, fără tăieturi (și fără videoclip)" },
+  { v: "only", label: "Doar AI · 6 cadre", hint: "tot clipul din 6 cadre AI, câte unul pe vers (și fără videoclip)" },
 ];
 const ACCENTS = ["#FFD60A", "#C6F24E", "#FF3B7F", "#3BC9FF", "#FFFFFF"];
 const TPL: Record<string, string> = { karaoke: "Karaoke", pov: "POV", beat_montage: "Montaj pe beat" };
@@ -48,7 +57,11 @@ function Panel({ trackId, concepts, hooks, conceptState, assetCount, preset }: {
   const [picked, setPicked] = useState<string[]>(() =>
     preset.kind === "concepts" ? preset.conceptIds : preset.kind === "all" ? free.filter((c) => !c.trend).slice(0, MAX_CLIPS).map((c) => c.id) : [],
   );
-  const [image, setImage] = useState<ImageMode>(assetCount === 0 ? "only" : "video");
+  const [image, setImageRaw] = useState<ImageMode>(assetCount === 0 ? "secventa" : "video");
+  const [plan, setPlan] = useState<Plan | null>(null);
+  const [planBusy, setPlanBusy] = useState(false);
+  const [trendConcept, setTrendConcept] = useState<{ id: string; idea?: string } | null>(null);
+  const setImage = (v: ImageMode) => { setImageRaw(v); setPlan(null); };
   const anyDone = preset.kind !== "trend" && picked.some((id) => conceptState[id] === "done");
   const [lookMode, setLookMode] = useState<"last" | "custom">(anyDone ? "last" : "custom");
   const [style, setStyle] = useState<ClipStyle>({});
@@ -64,8 +77,40 @@ function Panel({ trackId, concepts, hooks, conceptState, assetCount, preset }: {
   const n = preset.kind === "trend" ? 1 : picked.length;
   const cap = image === "video" ? MAX_CLIPS : AI_MAX[image];
   const over = n > cap;
-  const cost = image === "video" ? 0 : n * AI_USD[image];
-  const time = n * MIN_PER_CLIP[image];
+  const cost = image === "video" ? 0 : plan?.cost_estimat_usd ?? n * AI_USD[image];
+  const time = plan?.minute_estimate?.length ? plan.minute_estimate[1] : n * MIN_PER_CLIP[image];
+  const trendInfo = preset.kind === "trend" ? { nume: preset.title, format: preset.template, idee: preset.idea } : null;
+
+  /** The trend's concept is created once (first proposal or render) and reused. */
+  async function conceptIdsAndIdea(): Promise<{ conceptIds: string[]; idea?: string }> {
+    if (preset.kind !== "trend") return { conceptIds: picked };
+    if (trendConcept) return { conceptIds: [trendConcept.id], idea: trendConcept.idea ?? preset.idea };
+    const r = await fetch(`/api/tracks/${trackId}/trends/concept`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ match: preset.match }) });
+    const c = await r.json().catch(() => null);
+    if (!r.ok) throw new Error(c?.error || r.statusText);
+    setTrendConcept({ id: c.concept_id, idea: c.idea });
+    return { conceptIds: [c.concept_id], idea: c.idea ?? preset.idea };
+  }
+
+  async function loadPlan() {
+    if (planBusy || image === "video" || n !== 1) return;
+    setPlanBusy(true);
+    setErr(null);
+    try {
+      const { conceptIds, idea } = await conceptIdsAndIdea();
+      const r = await fetch(`/api/tracks/${trackId}/ai-plan`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ concept_id: conceptIds[0], image, ...(idea ? { idea } : {}), ...(trendInfo ? { trend: trendInfo } : {}) }),
+      });
+      const data = await r.json().catch(() => null);
+      if (!r.ok) throw new Error(data?.error || r.statusText);
+      setPlan(data as Plan);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Propunerea AI nu a mers");
+    } finally {
+      setPlanBusy(false);
+    }
+  }
   const hookOf = (segId?: string) => hooks.find((h) => h.segmentId === segId);
   const byHook = useMemo(() => {
     const m = new Map<string, PanelConcept[]>();
@@ -92,15 +137,7 @@ function Panel({ trackId, concepts, hooks, conceptState, assetCount, preset }: {
     setBusy(true);
     setErr(null);
     try {
-      let conceptIds = picked;
-      let idea: string | undefined;
-      if (preset.kind === "trend") {
-        const r = await fetch(`/api/tracks/${trackId}/trends/concept`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ match: preset.match }) });
-        const c = await r.json().catch(() => null);
-        if (!r.ok) throw new Error(c?.error || r.statusText);
-        conceptIds = [c.concept_id];
-        idea = c.idea ?? preset.idea;
-      }
+      const { conceptIds, idea } = await conceptIdsAndIdea();
       const res = await fetch(`/api/tracks/${trackId}/render`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -109,6 +146,8 @@ function Panel({ trackId, concepts, hooks, conceptState, assetCount, preset }: {
           ...(idea ? { idea } : {}),
           ...(lookMode === "custom" ? { style } : {}),
           ...(image !== "video" ? { image } : {}),
+          ...(image !== "video" && trendInfo ? { trend: trendInfo } : {}),
+          ...(image !== "video" && plan && n === 1 ? { plan: plan.secventa ? { secventa: plan.secventa } : { cadre: plan.cadre } } : {}),
         }),
       });
       const data = await res.json().catch(() => null);
@@ -185,6 +224,9 @@ function Panel({ trackId, concepts, hooks, conceptState, assetCount, preset }: {
             {image === "video" && assetCount === 0 ? " Piesa nu are videoclip sau poze: alege „Doar AI” sau încarcă materiale." : ""}
             {preset.kind === "trend" && image !== "video" ? " Cadrele AI pornesc de la ideea trendului." : ""}
           </div>
+          {image !== "video" ? (
+            <AiProposal plan={plan} setPlan={setPlan} busy={planBusy} canLoad={n === 1} onLoad={loadPlan} />
+          ) : null}
         </section>
 
         {/* 3. Text look */}
@@ -249,8 +291,10 @@ function Panel({ trackId, concepts, hooks, conceptState, assetCount, preset }: {
           {err ? <div role="alert" className="c-red" style={{ fontSize: 13 }}>{err}</div> : null}
           <div className="row" style={{ gap: 10, justifyContent: "flex-end" }}>
             <button type="button" className="btn" onClick={closeRenderPanel} disabled={busy}>Renunță</button>
-            <button type="button" className="btn btn-primary" onClick={start} disabled={busy || !n || over} aria-busy={busy}>
-              {busy ? <><span className="spin" aria-hidden="true" />Pornesc…</> : `Pornește randarea${n > 1 ? ` (${n})` : ""}`}
+            <button type="button" className="btn btn-primary" onClick={start} disabled={busy || planBusy || !n || over} aria-busy={busy}>
+              {busy ? <><span className="spin" aria-hidden="true" />Pornesc…</>
+                : image !== "video" ? `Generează și randează${n > 1 ? ` (${n})` : ""} · ${money(cost)}`
+                : `Pornește randarea${n > 1 ? ` (${n})` : ""}`}
             </button>
           </div>
         </section>
@@ -264,6 +308,75 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
     <div className="wrap" style={{ gap: 6, alignItems: "center" }}>
       <span className="c-muted" style={{ width: 80 }}>{label}</span>
       {children}
+    </div>
+  );
+}
+
+/**
+ * The AI director's proposal before any video cost: what it understood from the song, then the shots
+ * (or the one continuous take). The English prompts are what the video model gets: editable; a shot can
+ * be removed. "Generează" sends exactly this.
+ */
+function AiProposal({ plan, setPlan, busy, canLoad, onLoad }: {
+  plan: Plan | null; setPlan: (p: Plan | null) => void; busy: boolean; canLoad: boolean; onLoad: () => void;
+}) {
+  if (!plan) {
+    return (
+      <div className="card-sm row" style={{ padding: 12, gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+        <button type="button" className="btn btn-sm" onClick={onLoad} disabled={busy || !canLoad} aria-busy={busy}>
+          {busy ? <><span className="spin" aria-hidden="true" />Regizorul AI citește piesa… (~30 s)</> : "Vezi propunerea AI înainte (fără cost)"}
+        </button>
+        <span className="c-muted" style={{ fontSize: 12 }}>
+          {canLoad ? "Vezi ce a înțeles AI-ul din piesă și ce cadre propune; le poți modifica înainte să consumi credite." : "Propunerea se face pe un singur concept: alege unul."}
+        </span>
+      </div>
+    );
+  }
+  const area = { width: "100%", minHeight: 64, fontSize: 12, fontFamily: "inherit", background: "var(--bg)", color: "var(--fg)", border: "1px solid var(--line)", borderRadius: 8, padding: 8 } as const;
+  const i = plan.intelegere;
+  return (
+    <div className="card-sm stack-sm" style={{ padding: 14, gap: 10, border: "1px solid var(--accent)" }}>
+      <div className="row-between">
+        <b>Propunerea AI</b>
+        <div className="row" style={{ gap: 6 }}>
+          <button type="button" className="btn btn-sm" onClick={onLoad} disabled={busy} aria-busy={busy}>{busy ? "…" : "Altă propunere"}</button>
+          <button type="button" className="btn btn-sm" onClick={() => setPlan(null)} disabled={busy}>Renunță la ea</button>
+        </div>
+      </div>
+      {i ? (
+        <div className="stack-sm" style={{ gap: 4, fontSize: 13, lineHeight: 1.45 }}>
+          {i.poveste_piesa ? <div><span className="c-muted">Ce a înțeles din piesă: </span>{i.poveste_piesa}</div> : null}
+          {i.stare ? <div><span className="c-muted">Stare: </span>{i.stare}</div> : null}
+          {i.ritm_vizual ? <div><span className="c-muted">Ritm vizual: </span>{i.ritm_vizual}</div> : null}
+        </div>
+      ) : null}
+      {plan.secventa ? (
+        <div className="stack-sm" style={{ gap: 8 }}>
+          <div style={{ fontSize: 13 }}><span className="c-muted">Plan-secvență ({plan.secventa.secunde.filter(Boolean).join(" s + ")} s, fără tăieturi): </span>{plan.secventa.ce_arata}</div>
+          <label className="stack-sm" style={{ gap: 4, fontSize: 12 }}><span className="c-muted">Prima parte (prompt pentru modelul video, în engleză)</span>
+            <textarea style={area} value={plan.secventa.inceput} onChange={(e) => setPlan({ ...plan, secventa: { ...plan.secventa!, inceput: e.target.value } })} /></label>
+          <label className="stack-sm" style={{ gap: 4, fontSize: 12 }}><span className="c-muted">Continuarea (aceeași filmare, fără tăietură)</span>
+            <textarea style={area} value={plan.secventa.continuare} onChange={(e) => setPlan({ ...plan, secventa: { ...plan.secventa!, continuare: e.target.value } })} /></label>
+        </div>
+      ) : (
+        <ol className="stack-sm" style={{ gap: 10, paddingLeft: 18, margin: 0 }}>
+          {(plan.cadre ?? []).map((c, k) => (
+            <li key={k} className="stack-sm" style={{ gap: 4 }}>
+              <div className="row-between" style={{ gap: 8, fontSize: 13 }}>
+                <span>{c.vers ? <span className="c-muted">„{c.vers}” → </span> : null}{c.ce_arata}</span>
+                <button type="button" className="btn btn-sm" disabled={(plan.cadre?.length ?? 0) <= 1}
+                  onClick={() => setPlan({ ...plan, cadre: plan.cadre!.filter((_, j) => j !== k), cost_estimat_usd: plan.cost_estimat_usd && plan.cadre ? +(plan.cost_estimat_usd * (plan.cadre.length - 1) / plan.cadre.length).toFixed(2) : plan.cost_estimat_usd })}>Scoate</button>
+              </div>
+              <details><summary className="c-muted" style={{ cursor: "pointer", fontSize: 12 }}>Modifică promptul (engleză)</summary>
+                <textarea style={area} value={c.prompt} onChange={(e) => setPlan({ ...plan, cadre: plan.cadre!.map((x, j) => (j === k ? { ...x, prompt: e.target.value } : x)) })} />
+              </details>
+            </li>
+          ))}
+        </ol>
+      )}
+      <div className="c-muted" style={{ fontSize: 12 }}>
+        Cost estimat {money(plan.cost_estimat_usd ?? 0)}{plan.minute_estimate?.length ? ` · ${plan.minute_estimate[0]}–${plan.minute_estimate[1]} min` : ""} · se generează exact ce vezi aici.
+      </div>
     </div>
   );
 }
