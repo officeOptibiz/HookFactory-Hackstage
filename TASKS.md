@@ -95,10 +95,10 @@
 - [ ] Hook-urile pot avea acum până la ~26 s (refrenul nu mai e tăiat la jumătatea versului) — piesele analizate înainte trebuie re-analizate.
 - [x] **A**: `POST /revise` — comentariu → modificări (concept / template / stil / tăiere) → randare nouă. Detalii în `worker/README.md`.
 - [x] **B** *(gata: buton pe birou și pe telefon; `POST /api/clips/:id/revise` → `start_revision` / `finish_revision` în DB; clipul nou intră în coadă cu legătura la cel vechi; rezumatul apare în jurnal ca „REVIZIE AI”; la `changed: false` se arată ce nu se poate și nu rămâne niciun clip)*: buton „Refă cu comentariul” (la Respinge / Aprobă cu comentariu, și pe pagina de telefon) → `POST /revise` cu datele clipului + `track_words` din analiză → clip nou în `PENDING_APPROVAL`, legat de cel vechi (`revision_of`); `revision.summary` în jurnal; dacă `changed: false`, se afișează `unsupported`. DB: `clips.revision_of`, `clips.feedback`, `clips.style jsonb`.
-- [ ] Serviciul app e în US West, Supabase în EU → mutat app-ul în EU West (Railway → Settings → Region) = pagini mai rapide.
+- [x] Serviciul app e în US West, Supabase în EU → mutat app-ul în EU West (Railway → Settings → Region) = pagini mai rapide. *(B, mutat)*
 
 - [x] **A**: `POST /watermark` + `POST /detect` (watermark audio per destinatar, rezistă la MP3/AAC și fragmente de 10–15 s). Detalii în `worker/README.md`.
-- [ ] **B**: pagina Scurgeri pe date reale: buton „Trimite preview” (destinatar) → `/watermark` → rând în `watermarks` + link semnat; upload fișier găsit → `/detect` cu `candidates` = toate `message_bits` ale piesei → arată destinatarul.
+- [x] **B** *(gata: `/leaks` — preview cu watermark per destinatar + detectare din fișierul găsit)*: pagina Scurgeri pe date reale: buton „Trimite preview” (destinatar) → `/watermark` → rând în `watermarks` + link semnat; upload fișier găsit → `/detect` cu `candidates` = toate `message_bits` ale piesei → arată destinatarul.
 
 - [x] **A**: clipurile de demo pre-generate + kitul de test pentru scurgeri, în bucket (lista în `worker/README.md` → „Materiale de demo”). README-ul principal: lista completă de tool-uri AI, librării, licențe.
 - [x] ~~**B**: rândurile de test în `watermarks`~~ — nu mai e nevoie: pagina Scurgeri creează preview-urile direct din app. La demo: creăm 2–3 preview-uri live, tăiem 15 s din unul și îl urcăm. (Kitul din bucket rămâne ca rezervă.) (valorile sunt în `worker/README.md`), ca pagina Scurgeri să arate destinatarul.
@@ -109,7 +109,7 @@
 
 **Din plan**
 - [ ] Afișare `kind` (Refren / Drop / Strofă) și `reason` pe hook; hook-ul pe forma de undă
-- [ ] QR spre pagina de aprobare (pentru jurat, la demo)
+- [x] QR spre pagina de aprobare (pentru jurat, la demo) *(B: la „Link de aprobare” apare și codul QR, generat local în browser — tokenul nu pleacă la vreun serviciu de QR; click pe cod / „QR mare” = ecran complet pentru proiector)*
 - [ ] Eticheta AI și costul per clip afișate (scoase în `0310c37` — de decis dacă revin)
 - [x] Buffer: clipul aprobat intră în coada contului de test (TikTok `optibizhackstage` + YouTube Shorts `Optibiz`, unul sau ambele deodată), cu descriere / tag-uri / titlu YouTube opționale
 - [x] **Pagina de scurgeri legată (B)**: `/leaks` creează preview-uri mp3 cu watermark per destinatar (worker `/watermark` → `add_watermark` în DB → link 24 h) și detectează din fișierul găsit (worker `/detect` cu toate watermark-urile ca candidați → destinatarul). Fără date exemplu.
