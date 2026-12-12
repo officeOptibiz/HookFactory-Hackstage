@@ -21,6 +21,8 @@ export type Workspace = {
 export type ClipTile = {
   id: string; status: ClipStatus; kind: string; title: string; overlay: string; bg: string;
   duration: string; created: string; video?: string; error?: string;
+  /** AI shots in the image: label "AI" + estimated cost; "se generează cadrele AI…" while generating */
+  ai?: boolean; aiMode?: "mix" | "only" | null; cost?: string; aiPhase?: "shots" | "render" | null;
 };
 
 export type ReviewState = "pending" | "approved" | "rejected";
@@ -29,6 +31,7 @@ export type ReviewItem = {
   overlay: string; desc: string; tags: string; duration: string; state: ReviewState; video?: string;
   /** set when this clip was re-rendered from a comment ("Refă cu comentariul") */
   revisionOf?: string | null; feedback?: string | null; revisionNote?: string | null;
+  ai?: boolean; cost?: string;
   /** human label of clips.style, e.g. "fără versuri · text mare" */
   look?: string;
 };

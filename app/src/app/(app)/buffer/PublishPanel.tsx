@@ -6,7 +6,7 @@ import { useState } from "react";
 type Channel = { id: string; name: string; service: string; isDisconnected: boolean };
 type Clip = {
   id: string; title: string; track: string; overlay: string; bg: string; video?: string; duration: string;
-  defaultText: string; defaultTags: string; defaultYtTitle: string;
+  defaultText: string; defaultTags: string; defaultYtTitle: string; ai?: boolean;
 };
 
 const SERVICE: Record<string, string> = { tiktok: "TikTok", instagram: "Instagram", youtube: "YouTube Shorts", facebook: "Facebook" };
@@ -69,6 +69,13 @@ function PublishRow({ clip, channels }: { clip: Clip; channels: Channel[] }) {
           <div style={{ fontWeight: 600, fontSize: 14 }}>{clip.title}</div>
           <div className="c-muted" style={{ fontSize: 12 }}>{clip.track} · {clip.duration}</div>
         </div>
+        {clip.ai ? (
+          <div className="stack-sm" style={{ gap: 8, fontSize: 13, lineHeight: 1.45 }}>
+            <div><span className="pill" style={{ background: "#3A1F5C", color: "#E2CCFF", borderColor: "#5A3A8A" }}>AI</span> Clip cu cadre generate cu AI: nu pleacă automat în Buffer (eticheta AI nu se poate pune prin API).</div>
+            <div className="c-muted">Descarcă-l și postează-l manual în TikTok / YouTube, bifând „Conținut generat cu AI”.</div>
+            {clip.video ? <a className="btn btn-sm" style={{ alignSelf: "flex-start" }} href={clip.video} download>Descarcă mp4</a> : null}
+          </div>
+        ) : (<>
         <div className="wrap" style={{ gap: 8, alignItems: "center" }}>
           {usable.map((c) => {
             const on = picked.includes(c.id);
@@ -112,6 +119,7 @@ function PublishRow({ clip, channels }: { clip: Clip; channels: Channel[] }) {
             ) : null}
           </div>
         </details>
+        </>)}
         {err ? <div role="alert" className="c-red" style={{ fontSize: 12 }}>{err}</div> : null}
       </div>
     </article>
