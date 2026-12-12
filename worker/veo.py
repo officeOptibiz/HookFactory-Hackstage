@@ -5,8 +5,8 @@ Folosire: b-roll tăiat pe beat printre cadrele reale, scenele cerute de trend (
 Reguli: fără text în imagine, fără fețe identificabile / persoane reale / artistul, fără voce; clipul final
 primește eticheta „Generat cu AI” și `ai_generated_background: true` (nu pleacă automat prin Buffer).
 
-Variabile: GEMINI_API_KEY (sau GOOGLE_API_KEY), VEO_MODEL (implicit: primul model Veo „fast/lite” disponibil),
-VEO_SECONDS (implicit 6), VEO_USD_PER_S (estimare de cost, implicit 0.15), VEO_MAX_SHOTS_PER_DAY (implicit 30).
+Variabile: GEMINI_API_KEY (sau GOOGLE_API_KEY), VEO_QUALITY = best (implicit: cel mai nou Veo standard, cea mai bună
+calitate) | fast | lite, VEO_MODEL (forțează un model anume), VEO_SECONDS (6), VEO_MAX_SHOTS_PER_DAY (20 = plafon de cost).
 
 Test:  python veo.py "stradă goală la apus, filmată din mers"  → tmp/veo_test.mp4
 """
@@ -22,8 +22,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 STATE = HERE / "tmp" / "veo_usage.json"
 SECONDS = int(os.getenv("VEO_SECONDS", "6"))
-USD_PER_S = float(os.getenv("VEO_USD_PER_S", "0.15"))
-MAX_PER_DAY = int(os.getenv("VEO_MAX_SHOTS_PER_DAY", "30"))
+QUALITY = os.getenv("VEO_QUALITY", "best")           # best (Veo 3.1 standard) | fast | lite
+USD_PER_S = {"best": 0.40, "fast": 0.15, "lite": 0.05}  # estimare (prețuri publice, 720p); VEO_USD_PER_S suprascrie
+MAX_PER_DAY = int(os.getenv("VEO_MAX_SHOTS_PER_DAY", "20"))
 NEGATIVE = ("text, letters, captions, subtitles, watermark, logo, identifiable face, celebrity, close-up of a face, "
             "deformed hands, distorted bodies, cartoon")
 STYLE = ("Vertical 9:16 cinematic shot for a music video, shot on 35mm film, shallow depth of field, natural film grain, "
@@ -43,22 +44,37 @@ def _client():
     return genai.Client(api_key=key())
 
 
-_model_cache = None
+_model_cache = {}
 
 
-def model():
-    """VEO_MODEL sau primul model Veo disponibil pentru cheie (preferă fast / lite = mai ieftin și mai rapid)."""
-    global _model_cache
+def tier(name):
+    n = name.lower()
+    return "lite" if "lite" in n else "fast" if "fast" in n else "best"
+
+
+def usd_per_s(name):
+    return float(os.getenv("VEO_USD_PER_S") or USD_PER_S[tier(name)])
+
+
+def model(quality=None):
+    """VEO_MODEL sau primul model Veo disponibil pentru cheie (preferă lite, apoi fast = mai ieftine)."""
     if os.getenv("VEO_MODEL"):
         return os.environ["VEO_MODEL"]
-    if _model_cache:
-        return _model_cache
+    q = quality or QUALITY
+    if q in _model_cache:
+        return _model_cache[q]
     names = [m.name.split("/")[-1] for m in _client().models.list() if "veo" in m.name.lower()]
     if not names:
         raise RuntimeError("cheia Google nu are acces la niciun model Veo")
-    rank = lambda n: (("fast" not in n and "lite" not in n), "preview" in n, -len(n))  # noqa: E731
-    _model_cache = sorted(names, key=rank)[0]
-    return _model_cache
+    import re
+
+    def version(n):
+        return tuple(int(x) for x in (re.findall(r"veo-(\d+)(?:\.(\d+))?", n) or [("0", "0")])[0] if x != "") or (0,)
+    order = {"best": ["best", "fast", "lite"], "fast": ["fast", "best", "lite"], "lite": ["lite", "fast", "best"]}[q]
+    # nivelul cerut întâi, apoi cea mai nouă versiune, apoi stabil înaintea „preview”
+    rank = lambda n: (order.index(tier(n)), tuple(-v for v in version(n)), "preview" in n, len(n))  # noqa: E731
+    _model_cache[q] = sorted(names, key=rank)[0]
+    return _model_cache[q]
 
 
 def _budget(n):
@@ -110,11 +126,11 @@ def shot_prompts(concept, words=None, idea=None, n=3, look_hint=None):
             for c in d["cadre"]]
 
 
-def generate(prompt, out, seconds=SECONDS, timeout=420):
+def generate(prompt, out, seconds=SECONDS, timeout=480, quality=None):
     """Un cadru Veo → `out` (mp4). Ridică excepție dacă nu iese."""
     from google.genai import types
     client = _client()
-    m = model()
+    m = model(quality)
     cfg = dict(aspect_ratio="9:16", number_of_videos=1, duration_seconds=seconds, negative_prompt=NEGATIVE,
                person_generation="allow_adult")
     op = None
@@ -145,12 +161,12 @@ def generate(prompt, out, seconds=SECONDS, timeout=420):
     return {"model": m, "seconds": seconds, "elapsed_s": round(time.time() - t0, 1)}
 
 
-def shots(prompts, work_dir, storage=None, track_id="misc"):
+def shots(prompts, work_dir, storage=None, track_id="misc", quality=None):
     """Generează (în paralel) sau ia din cache cadrele; întoarce [{path, prompt, storage_key, cached, ...}].
     Cache: bucket `ai/<track>/<hash>.mp4` (același prompt + model = același fișier, fără cost nou)."""
     work_dir = Path(work_dir)
     work_dir.mkdir(parents=True, exist_ok=True)
-    m = model()
+    m = model(quality)
     items = []
     for p in prompts:
         h = hashlib.sha256(f"{m}|{SECONDS}|{p['prompt']}".encode()).hexdigest()[:16]
@@ -167,7 +183,7 @@ def shots(prompts, work_dir, storage=None, track_id="misc"):
 
         def one(it):
             try:
-                it.update(generate(it["prompt"], it["path"]))
+                it.update(generate(it["prompt"], it["path"], quality=quality))
                 if storage:
                     storage.put(it["path"], it["key"], content_type="video/mp4")
             except Exception as e:  # noqa: BLE001
@@ -181,7 +197,7 @@ def shots(prompts, work_dir, storage=None, track_id="misc"):
     gen_s = sum(it.get("seconds", 0) for it in items if not it["cached"] and not it.get("error"))
     for it in items:
         it["storage_key"] = it.pop("key") if it in ok else None
-    return ok, round(gen_s * USD_PER_S, 2)
+    return ok, round(gen_s * usd_per_s(m), 2)
 
 
 if __name__ == "__main__":
