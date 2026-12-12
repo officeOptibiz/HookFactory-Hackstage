@@ -1,0 +1,341 @@
+"""Randare clipuri 9:16 (1080x1920) cu ffmpeg. Template-uri: karaoke, pov, beat_montage.
+
+Textul (versuri, POV, titluri) e randat cu Pillow ca PNG-uri transparente și suprapus peste fundal,
+pentru că ffmpeg din Homebrew nu are drawtext / libass. Așa merge identic local și pe Railway.
+
+Utilizare:
+    python render.py --audio piesa.mp3 --segments segments.json --concepts concepts.json --concept con_1_1 \
+                     [--assets assets/videoclip.mp4 poza1.jpg ...] [--subtitles word|phrase] [--out out/clip.mp4]
+"""
+import argparse
+import json
+import os
+import random
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from functools import lru_cache
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFont
+
+W, H, FPS = 1080, 1920, 30
+FONT_BOLD = os.getenv("RENDER_FONT", "/System/Library/Fonts/Supplemental/Arial Bold.ttf")
+FONT_IMPACT = os.getenv("RENDER_FONT_DISPLAY", "/System/Library/Fonts/Supplemental/Impact.ttf")
+VIDEO_EXT = {".mp4", ".mov", ".m4v", ".webm", ".mkv"}
+SUNG, UNSUNG, STROKE = (255, 214, 10, 255), (255, 255, 255, 255), (0, 0, 0, 255)
+PHRASE_GAP = 0.35   # pauză (s) care desparte două fraze
+PHRASE_MAX_WORDS = 7
+
+
+# ---------- utilitare ----------
+
+def run(cmd):
+    p = subprocess.run(cmd, capture_output=True, text=True)
+    if p.returncode != 0:
+        raise RuntimeError(f"ffmpeg a eșuat:\n{p.stderr[-2500:]}")
+    return p.stdout
+
+
+def probe_duration(path):
+    out = run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)])
+    return float(out.strip())
+
+
+@lru_cache(maxsize=1)
+def video_encoder():
+    want = os.getenv("VIDEO_ENCODER", "h264_videotoolbox")
+    encoders = run(["ffmpeg", "-hide_banner", "-encoders"])
+    return want if f" {want} " in encoders else "libx264"
+
+
+@lru_cache(maxsize=32)
+def font(path, size):
+    try:
+        return ImageFont.truetype(path, size)
+    except OSError:
+        return ImageFont.load_default(size)
+
+
+def wrap(text, fnt, max_w):
+    lines, cur = [], []
+    for word in text.split():
+        trial = " ".join(cur + [word])
+        if cur and fnt.getlength(trial) > max_w:
+            lines.append(cur)
+            cur = [word]
+        else:
+            cur.append(word)
+    if cur:
+        lines.append(cur)
+    return lines
+
+
+def fit(text, path, size, max_w, max_lines):
+    """Cel mai mare font (≤ size) la care textul încape în max_lines rânduri."""
+    while size > 28:
+        f = font(path, size)
+        lines = wrap(text, f, max_w)
+        if len(lines) <= max_lines:
+            return f, lines
+        size -= 4
+    f = font(path, size)
+    return f, wrap(text, f, max_w)[:max_lines]
+
+
+# ---------- text ----------
+
+def phrases(words, start, end):
+    """Grupează cuvintele segmentului în fraze (după pauze, majusculă la început de vers, lungime)."""
+    out, cur = [], []
+    for w in words:
+        if not (start - 0.05 <= w["start_s"] <= end):
+            continue
+        new = cur and (w["start_s"] - cur[-1]["end_s"] >= PHRASE_GAP
+                       or (w["w"][:1].isupper() and len(cur) >= 3)
+                       or len(cur) >= PHRASE_MAX_WORDS)
+        if new:
+            out.append(cur)
+            cur = []
+        cur.append(w)
+    if cur:
+        out.append(cur)
+    return out
+
+
+def draw_header(d, text, style):
+    if not text:
+        return
+    if style == "pov":  # cutie albă cu text negru, ca pe TikTok
+        f, lines = fit(text, FONT_BOLD, 62, 860, 4)
+        lh = int(f.size * 1.22)
+        box_h = lh * len(lines) + 56
+        widths = [f.getlength(" ".join(l)) for l in lines]
+        box_w = int(max(widths)) + 72
+        x0, y0 = (W - box_w) // 2, 300
+        d.rounded_rectangle([x0, y0, x0 + box_w, y0 + box_h], radius=28, fill=(255, 255, 255, 240))
+        for k, l in enumerate(lines):
+            t = " ".join(l)
+            d.text(((W - f.getlength(t)) / 2, y0 + 28 + k * lh), t, font=f, fill=(0, 0, 0, 255))
+    elif style == "montage":  # text mare, centrat
+        f, lines = fit(text.upper(), FONT_IMPACT, 118, 940, 3)
+        lh = int(f.size * 1.08)
+        y = 760 - lh * len(lines) // 2
+        for k, l in enumerate(lines):
+            t = " ".join(l)
+            d.text(((W - f.getlength(t)) / 2, y + k * lh), t, font=f, fill=UNSUNG, stroke_width=7, stroke_fill=STROKE)
+    else:  # karaoke: titlu mic sus
+        f, lines = fit(text, FONT_BOLD, 52, 900, 2)
+        lh = int(f.size * 1.25)
+        for k, l in enumerate(lines):
+            t = " ".join(l)
+            d.text(((W - f.getlength(t)) / 2, 230 + k * lh), t, font=f, fill=UNSUNG, stroke_width=5, stroke_fill=STROKE)
+
+
+def draw_lyrics(d, phrase_words, sung, style):
+    """Fraza curentă; cuvintele deja cântate (primele `sung`) în galben."""
+    if not phrase_words:
+        return
+    size, y_center = (78, 1300) if style == "karaoke" else (60, 1460)
+    text = " ".join(w["w"] for w in phrase_words)
+    f, lines = fit(text, FONT_BOLD, size, 920, 3)
+    lh = int(f.size * 1.25)
+    space = f.getlength(" ")
+    y = y_center - lh * len(lines) // 2
+    k = 0
+    for line in lines:
+        x = (W - f.getlength(" ".join(line))) / 2
+        for word in line:
+            color = SUNG if k < sung else UNSUNG
+            d.text((x, y), word, font=f, fill=color, stroke_width=6, stroke_fill=STROKE)
+            x += f.getlength(word) + space
+            k += 1
+        y += lh
+
+
+def overlay_track(tmp, seg, header, style, subtitles, dur):
+    """PNG-uri transparente + lista pentru demuxer-ul concat (fiecare cu durata lui)."""
+    start = seg["start_s"]
+    ph = phrases(seg.get("words") or [], start, seg["end_s"])
+    show_lyrics = style != "montage"
+    # când e vizibilă fiecare frază: de la primul cuvânt până la următoarea frază (max +0.8 s după ultimul cuvânt)
+    vis = []
+    for k, p in enumerate(ph):
+        a = max(0.0, p[0]["start_s"] - start - 0.1)
+        b = min(p[-1]["end_s"] - start + 0.8, (ph[k + 1][0]["start_s"] - start - 0.1) if k + 1 < len(ph) else dur, dur)
+        vis.append((a, max(a, b)))
+    cuts = {0.0, dur}
+    if show_lyrics:
+        for k, p in enumerate(ph):
+            cuts |= set(vis[k])
+            if subtitles == "word":
+                cuts |= {min(dur, max(0.0, w["start_s"] - start)) for w in p}
+    cuts = sorted(c for c in cuts if 0 <= c <= dur)
+
+    cache, entries = {}, []
+    for t0, t1 in zip(cuts, cuts[1:]):
+        if t1 - t0 < 1 / FPS:
+            if entries:  # intervalele prea scurte se lipesc de precedentul
+                entries[-1][1] += t1 - t0
+            continue
+        mid = (t0 + t1) / 2
+        key = (None, 0)
+        if show_lyrics:
+            for k, (a, b) in enumerate(vis):
+                if a <= mid < b:
+                    sung = sum(1 for w in ph[k] if w["start_s"] - start <= mid) if subtitles == "word" else 0
+                    key = (k, sung)
+                    break
+        if key not in cache:
+            img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+            d = ImageDraw.Draw(img)
+            draw_header(d, header, style)
+            if key[0] is not None:
+                draw_lyrics(d, ph[key[0]], key[1], style)
+            path = tmp / f"ov_{len(cache):03d}.png"
+            img.save(path, compress_level=1)
+            cache[key] = path
+        entries.append([cache[key], t1 - t0])
+
+    lst = tmp / "overlay.txt"
+    lines = [f"file '{p}'\nduration {d:.4f}" for p, d in entries]
+    lines.append(f"file '{entries[-1][0]}'")  # concat demuxer ignoră durata ultimei intrări
+    lst.write_text("\n".join(lines) + "\n")
+    return lst
+
+
+# ---------- fundal ----------
+
+COVER = f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,fps={FPS},format=yuv420p"
+
+
+def beats_in(path, start, dur):
+    import librosa
+    y, sr = librosa.load(str(path), sr=22050, mono=True, offset=start, duration=dur)
+    _, frames = librosa.beat.beat_track(y=y, sr=sr)
+    return [float(t) for t in librosa.frames_to_time(frames, sr=sr)]
+
+
+def background(inputs, filters, assets, seg, dur, style, audio_path, track_duration, seed):
+    """Adaugă input-urile și filtrele pentru fundal; întoarce eticheta stream-ului [bg]."""
+    videos = [a for a in assets if Path(a).suffix.lower() in VIDEO_EXT]
+    images = [a for a in assets if a not in videos]
+    start = seg["start_s"]
+
+    if style == "montage" and assets:
+        beats = [b for b in (seg.get("beats_s") and [b - start for b in seg["beats_s"]] or beats_in(audio_path, start, dur))
+                 if 0 <= b < dur]
+        cuts = [0.0] + [b for b in beats[2::2] if b > 0.6] + [dur]
+        cuts = [c for k, c in enumerate(cuts) if k == 0 or c - cuts[k - 1] >= 0.5 or c == dur]
+        rnd = random.Random(seed)
+        labels = []
+        for k, (a, b) in enumerate(zip(cuts, cuts[1:])):
+            d = b - a
+            if videos:
+                v = videos[k % len(videos)]
+                vd = probe_duration(v)
+                off = rnd.uniform(0.05, 0.9) * max(0.0, vd - d)
+                inputs += ["-ss", f"{off:.3f}", "-t", f"{d:.3f}", "-i", str(v)]
+            else:
+                inputs += ["-loop", "1", "-t", f"{d:.3f}", "-i", str(images[k % len(images)])]
+            idx = inputs.count("-i") - 1
+            filters.append(f"[{idx}:v]{COVER},trim=duration={d:.3f},setpts=PTS-STARTPTS[m{k}]")
+            labels.append(f"[m{k}]")
+        filters.append(f"{''.join(labels)}concat=n={len(labels)}:v=1:a=0,eq=contrast=1.08:saturation=1.15[bg]")
+        return "[bg]"
+
+    if videos:
+        v = videos[0]
+        vd = probe_duration(v)
+        if track_duration and abs(vd - track_duration) <= 2.0:  # videoclipul piesei: aceleași cadre ca sunetul
+            inputs += ["-ss", f"{start:.3f}", "-t", f"{dur:.3f}", "-i", str(v)]
+        else:
+            inputs += ["-stream_loop", "-1", "-t", f"{dur:.3f}", "-i", str(v)]
+        idx = inputs.count("-i") - 1
+        filters.append(f"[{idx}:v]{COVER},trim=duration={dur:.3f},setpts=PTS-STARTPTS,"
+                       f"eq=brightness=-0.05:saturation=1.1,vignette=PI/5[bg]")
+        return "[bg]"
+
+    if images:
+        per = dur / len(images)
+        labels = []
+        for k, img in enumerate(images):
+            inputs += ["-loop", "1", "-t", f"{per:.3f}", "-i", str(img)]
+            idx = inputs.count("-i") - 1
+            filters.append(f"[{idx}:v]{COVER},trim=duration={per:.3f},setpts=PTS-STARTPTS[i{k}]")
+            labels.append(f"[i{k}]")
+        filters.append(f"{''.join(labels)}concat=n={len(labels)}:v=1:a=0,vignette=PI/5[bg]")
+        return "[bg]"
+
+    inputs += ["-f", "lavfi", "-t", f"{dur:.3f}", "-i", f"color=c=0x16122b:s={W}x{H}:r={FPS}"]
+    idx = inputs.count("-i") - 1
+    filters.append(f"[{idx}:v]format=yuv420p,vignette=PI/4[bg]")
+    return "[bg]"
+
+
+# ---------- randare ----------
+
+def render(audio_path, seg, concept, assets, out_path, subtitles="word", seed=0):
+    """Randează un clip; întoarce {duration_s, render_ms}."""
+    t_start = time.perf_counter()
+    template = concept["template"]
+    style = {"karaoke": "karaoke", "pov": "pov", "beat_montage": "montage"}[template]
+    start, end = float(seg["start_s"]), float(seg["end_s"])
+    dur = round(end - start, 3)
+    track_duration = probe_duration(audio_path)
+
+    tmp = Path(tempfile.mkdtemp(prefix="render_"))
+    try:
+        inputs, filters = [], []
+        bg = background(inputs, filters, [Path(a) for a in assets], seg, dur, style, audio_path, track_duration, seed)
+
+        inputs += ["-ss", f"{start:.3f}", "-t", f"{dur:.3f}", "-i", str(audio_path)]
+        a_idx = inputs.count("-i") - 1
+        ov = overlay_track(tmp, seg, concept.get("on_screen_text", ""), style, subtitles, dur)
+        inputs += ["-f", "concat", "-safe", "0", "-i", str(ov)]
+        o_idx = inputs.count("-i") - 1
+
+        fade_out = max(0.0, dur - 0.5)
+        filters += [
+            f"[{o_idx}:v]fps={FPS},format=rgba[ov]",
+            f"{bg}[ov]overlay=0:0:eof_action=pass:shortest=0,"
+            f"fade=t=in:d=0.25,fade=t=out:st={fade_out:.3f}:d=0.5,format=yuv420p[v]",
+            f"[{a_idx}:a]afade=t=in:d=0.15,afade=t=out:st={max(0.0, dur - 0.8):.3f}:d=0.8[a]",
+        ]
+        enc = video_encoder()
+        venc = ["-c:v", enc, "-b:v", "8M"] if enc != "libx264" else ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20"]
+        out_path = Path(out_path)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        run(["ffmpeg", "-hide_banner", "-y", *inputs, "-filter_complex", ";".join(filters),
+             "-map", "[v]", "-map", "[a]", *venc, "-r", str(FPS), "-pix_fmt", "yuv420p",
+             "-c:a", "aac", "-b:a", "192k", "-t", f"{dur:.3f}", "-movflags", "+faststart", str(out_path)])
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return {"duration_s": round(probe_duration(out_path), 3), "render_ms": int((time.perf_counter() - t_start) * 1000)}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--audio", required=True)
+    ap.add_argument("--segments", required=True)
+    ap.add_argument("--concepts", required=True)
+    ap.add_argument("--concept", required=True, help="id-ul conceptului, ex. con_1_1")
+    ap.add_argument("--assets", nargs="*", default=[])
+    ap.add_argument("--subtitles", choices=["word", "phrase"], default="word")
+    ap.add_argument("--out")
+    a = ap.parse_args()
+
+    segs = json.loads(Path(a.segments).read_text())
+    concept = next(c for c in json.loads(Path(a.concepts).read_text())["concepts"] if c["id"] == a.concept)
+    seg = next(s for s in segs["segments"] if s["id"] == concept["segment_id"])
+    seg = dict(seg, beats_s=segs.get("beats_s"))
+    out = a.out or f"out/{a.concept}.mp4"
+    info = render(a.audio, seg, concept, a.assets, out, a.subtitles, seed=hash(a.concept) & 0xFFFF)
+    print(f"OK -> {out} ({info['duration_s']} s, randat în {info['render_ms']} ms, encoder {video_encoder()})",
+          file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()

@@ -15,16 +15,26 @@ cd worker && python3.11 -m venv venv && source venv/bin/activate && pip install 
 | `LLM_PROVIDER` | `openai` / `none` | `openai` dacă există `OPENAI_API_KEY` |
 | `LLM_MODEL` | model OpenAI | `gpt-5.4-mini` |
 | `WORKER_TOKEN` | token Bearer pentru API | nesetat = fără auth (doar local) |
+| `VIDEO_ENCODER` | encoder ffmpeg | `h264_videotoolbox` (fallback `libx264`) |
+| `S3_BUCKET`, `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | bucket privat (R2 / S3) | fără `S3_BUCKET` clipurile rămân în `worker/media/` |
 
 ## Linie de comandă
 
 ```bash
 python analyze.py piesa.mp3 --track-id trk_demo01 --out segments.json   # hook-uri
 python concepts.py segments.json --title "..." --artist "..." --out concepts.json
+python render.py --audio piesa.mp3 --segments segments.json --concepts concepts.json --concept con_1_1 \
+                 --assets assets/videoclip.mp4 --out out/con_1_1.mp4                      # clip 9:16
 ```
 
 - `analyze.py`: candidați din semnal pe 3 tipuri — `chorus` (refren), `drop` (intrare bruscă de energie), `verse` (strofă) —, apoi LLM-ul alege 3 și explică (`--no-llm` = doar din semnal).
 - `concepts.py`: 3 concepte per hook, câte unul pe template (`karaoke`, `pov`, `beat_montage`).
+- `render.py`: 1080x1920, 30 fps, h264_videotoolbox (~8-10 s pe clip). Template-uri:
+  - `karaoke` — fundal + versurile frazei curente, cuvintele cântate se colorează (`--subtitles word`) + textul conceptului sus
+  - `pov` — cutie albă „POV: ...” sus + versurile jos
+  - `beat_montage` — cadre din video / poze tăiate la fiecare 2 beat-uri + text mare
+  - Fundal: dacă video-ul are aceeași durată ca piesa (videoclipul oficial), se iau exact cadrele de sub hook; altfel se rulează în buclă. Poze → slideshow. Fără asset-uri → fundal închis.
+  - Textul e randat cu Pillow (ffmpeg din Homebrew nu are `drawtext` / `libass`).
 - Transcrierea se cache-uiește în `worker/tmp/` (nu se plătește din nou pe aceeași piesă).
 
 ## API
@@ -35,5 +45,7 @@ uvicorn server:app --host 0.0.0.0 --port 8000
 
 - `GET /health`
 - `POST /analyze` — `{ "track_id", "audio_url", "lyrics"?, "title"?, "artist"? }` → `{ segments, concepts, timings_ms }` (vezi `contracts/README.md`). `title` / `artist` / `lyrics` sunt opționale și îmbunătățesc conceptele.
+- `POST /render` — ca în `contracts/README.md` → obiect `clip.schema.json` cu `status: PENDING_APPROVAL` și `storage_key`. `subtitles` implicit `word`; `segment.beats_s` opțional (altfel se calculează).
+- `GET /files/{storage_key}` — doar fără bucket: descarcă clipul randat (cu token).
 
 Timp pe o piesă de 3 min: ~15 s cu transcrierea din cache, ~45 s fără.
