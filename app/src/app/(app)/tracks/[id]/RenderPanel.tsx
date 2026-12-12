@@ -74,6 +74,7 @@ function Panel({ trackId, concepts, hooks, conceptState, assetCount, preset }: {
   const [cast, setCastRaw] = useState<"oameni" | "anonim">("oameni");
   const setCast = (v: "oameni" | "anonim") => { setCastRaw(v); setPlan(null); };
   const artistOn = engine === "seedance" && artistRef;
+  const [latestOnly, setLatestOnly] = useState(false);
   const anyDone = preset.kind !== "trend" && picked.some((id) => conceptState[id] === "done");
   const [lookMode, setLookMode] = useState<"last" | "custom">(anyDone ? "last" : "custom");
   const [style, setStyle] = useState<ClipStyle>({});
@@ -158,6 +159,7 @@ function Panel({ trackId, concepts, hooks, conceptState, assetCount, preset }: {
           ...(idea ? { idea } : {}),
           ...(lookMode === "custom" ? { style } : {}),
           ...(image !== "video" ? { image, engine, cast } : {}),
+          ...(image === "video" && latestOnly ? { latest_asset_only: true } : {}),
           ...(image !== "video" && engine === "seedance" && artistRef ? { artist_ref: true } : {}),
           ...(image !== "video" && trendInfo ? { trend: trendInfo } : {}),
           ...(image !== "video" && plan && n === 1 ? { plan: plan.secventa ? { secventa: plan.secventa } : { cadre: plan.cadre } } : {}),
@@ -235,8 +237,15 @@ function Panel({ trackId, concepts, hooks, conceptState, assetCount, preset }: {
             {IMAGE.find((o) => o.v === image)!.hint}.
             {image !== "video" ? " Clipul primește eticheta „Conținut generat cu AI” și nu pleacă automat în Buffer." : ""}
             {image === "video" && assetCount === 0 ? " Piesa nu are videoclip sau poze: alege „Doar AI” sau încarcă materiale." : ""}
+            {image === "video" && assetCount > 1 ? " Fundalul e materialul cel mai nou; la montaj se amestecă toate." : ""}
             {preset.kind === "trend" && image !== "video" ? " Cadrele AI pornesc de la ideea trendului." : ""}
           </div>
+          {image === "video" && assetCount > 1 ? (
+            <label className="wrap" style={{ gap: 6, fontSize: 13, alignItems: "center" }}>
+              <input type="checkbox" checked={latestOnly} onChange={(e) => setLatestOnly(e.target.checked)} />
+              Doar ultimul material încărcat (ex. video-ul generat în Dreamina / Higgsfield), fără videoclipul oficial
+            </label>
+          ) : null}
           {image !== "video" ? (
             <div className="stack-sm" style={{ gap: 6 }}>
               <div className="wrap" style={{ gap: 6, alignItems: "center" }}>
