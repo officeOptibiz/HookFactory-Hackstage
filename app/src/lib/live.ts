@@ -299,6 +299,9 @@ function toReviewItem(r: ClipRow, segs: Segment[]): ReviewItem {
   const h = hookLabel(segs, r.segment_id);
   return {
     clipId: r.id,
+    trackId: r.track_id,
+    track: r.tracks?.title ?? "—",
+    duration: r.duration_s ? `${Math.round(Number(r.duration_s))} s` : "—",
     title: `${KIND[r.template] ?? r.template} · ${h.name}`,
     hook: `${h.name.toLowerCase()} · ${h.range}`,
     range: h.range,
@@ -325,12 +328,15 @@ export async function getReviewQueue() {
   const rows = (data ?? []) as unknown as ClipRow[];
   // Pending first, then the rest, newest first inside each group.
   rows.sort((a, b) => Number(b.status === "PENDING_APPROVAL") - Number(a.status === "PENDING_APPROVAL"));
-  const first = rows[0];
-  return {
-    track: first?.tracks?.title ?? "Nicio piesă",
-    trackId: first?.track_id ?? null,
-    items: rows.map((r) => toReviewItem(r, segmentsOf(r.tracks?.analysis ?? null))),
-  };
+  const items = rows.map((r) => toReviewItem(r, segmentsOf(r.tracks?.analysis ?? null)));
+  // Tracks in the queue (the magic link is per track), pending ones first.
+  const tracks: { id: string; title: string; pending: number }[] = [];
+  for (const i of items) {
+    let t = tracks.find((x) => x.id === i.trackId);
+    if (!t) tracks.push((t = { id: i.trackId, title: i.track, pending: 0 }));
+    if (i.state === "pending") t.pending++;
+  }
+  return { items, tracks };
 }
 
 /* ---------- Journal ---------- */

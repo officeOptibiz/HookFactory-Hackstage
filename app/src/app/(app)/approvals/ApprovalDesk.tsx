@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { PlayIcon } from "@/components/Icon";
 import { ClipVideo } from "@/components/ClipVideo";
 import { ShareLink } from "@/components/ShareLink";
 import { PageHead, Tile } from "@/components/ui";
@@ -15,29 +14,35 @@ const STATE: Record<ReviewState, { label: string; cls: string }> = {
   rejected: { label: "REJECTED", cls: "pill-red" },
 };
 
-export function ApprovalDesk({ track, trackId, live, initial }: { track: string; trackId: string | null; live: boolean; initial: ReviewItem[] }) {
+type QueueTrack = { id: string; title: string; pending: number };
+
+export function ApprovalDesk({ tracks, initial }: { tracks: QueueTrack[]; initial: ReviewItem[] }) {
   const [items, setItems] = useState(initial);
-  const [sel, setSel] = useState(0);
+  // The queue is per track: the jury link covers one track, so the desk shows one track at a time.
+  const [trackId, setTrackId] = useState<string | null>(() => tracks.find((t) => t.pending > 0)?.id ?? tracks[0]?.id ?? null);
+  const shown = items.filter((i) => i.trackId === trackId);
+  const [selId, setSelId] = useState<string | null>(null);
+  const cur = shown.find((i) => i.clipId === selId) ?? shown[0];
   const [comment, setComment] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const cur = items[sel];
-  const pending = items.filter((i) => i.state === "pending").length;
+  const pending = shown.filter((i) => i.state === "pending").length;
+  const track = tracks.find((t) => t.id === trackId);
 
   async function decide(next: ReviewState) {
+    const id = cur.clipId;
     const prev = cur.state;
-    const idx = sel;
     setError(null);
-    setItems((xs) => xs.map((x, k) => (k === idx ? { ...x, state: next } : x)));
+    setItems((xs) => xs.map((x) => (x.clipId === id ? { ...x, state: next } : x)));
     try {
-      await sendDecision({ clipId: cur.clipId, state: next, comment });
+      await sendDecision({ clipId: id, state: next, comment });
       setComment("");
     } catch (e) {
-      setItems((xs) => xs.map((x, k) => (k === idx ? { ...x, state: prev } : x)));
+      setItems((xs) => xs.map((x) => (x.clipId === id ? { ...x, state: prev } : x)));
       setError(e instanceof Error ? e.message : "Nu s-a putut salva decizia");
     }
   }
 
-  if (!cur) {
+  if (!cur || !track) {
     return (
       <>
         <PageHead crumb="Aprobări" title="Aprobări" />
@@ -48,15 +53,26 @@ export function ApprovalDesk({ track, trackId, live, initial }: { track: string;
 
   return (
     <>
-      <PageHead crumb={`${track} · trimise spre aprobare`} title="Aprobări">
+      <PageHead crumb={<><Link href={`/tracks/${track.id}`}>{track.title}</Link> · trimise spre aprobare</>} title="Aprobări">
         <span className="pill mono" style={{ borderColor: "#4A3A1C", color: "var(--amber)", background: "transparent", padding: "6px 10px", borderRadius: 8 }}>{pending} în așteptare</span>
-        {live ? <ShareLink trackId={trackId} label="Link de aprobare pentru jurat" className="btn btn-sm" /> : <button type="button" className="btn btn-sm" style={{ height: 40 }}>Generează QR pentru jurat</button>}
+        <ShareLink key={track.id} trackId={track.id} label={`Link de aprobare pentru jurat · ${track.title}`} className="btn btn-sm" />
       </PageHead>
+
+      {tracks.length > 1 ? (
+        <div className="row" role="tablist" aria-label="Piesa" style={{ gap: 6, flexWrap: "wrap", marginTop: -8 }}>
+          {tracks.map((t) => (
+            <button key={t.id} type="button" role="tab" className="tab" aria-selected={t.id === trackId} aria-pressed={t.id === trackId}
+              onClick={() => { setTrackId(t.id); setSelId(null); setError(null); }}>
+              {t.title}{t.pending ? ` · ${t.pending}` : ""}
+            </button>
+          ))}
+        </div>
+      ) : null}
 
       <div className="approve-layout">
         <section aria-label="Coadă" className="queue stack-sm">
-          {items.map((q, k) => (
-            <button key={q.clipId} type="button" className="queue-item" aria-pressed={k === sel} onClick={() => { setSel(k); setError(null); }}>
+          {shown.map((q) => (
+            <button key={q.clipId} type="button" className="queue-item" aria-pressed={q.clipId === cur.clipId} onClick={() => { setSelId(q.clipId); setError(null); }}>
               <span className="queue-thumb" style={{ background: q.thumb }} />
               <span className="stack-sm" style={{ gap: 4, minWidth: 0 }}>
                 <span style={{ fontSize: 14, fontWeight: 500 }}>{q.title}</span>
@@ -71,13 +87,8 @@ export function ApprovalDesk({ track, trackId, live, initial }: { track: string;
           <div className="phone" style={{ background: cur.thumb }}>
             <ClipVideo src={cur.video} />
             <div className="phone-sheen" />
-            <div className="phone-tag">9:16 · 17 s · {cur.wm}</div>
+            <div className="phone-tag" style={{ zIndex: 4 }}>9:16 · {cur.duration} · {cur.wm}</div>
             <div className="phone-text">{cur.overlay}</div>
-            <div className="player">
-              <button type="button" className="play" aria-label="Redă clipul"><PlayIcon /></button>
-              <div className="progress"><span /></div>
-              <span className="mono" style={{ fontSize: 11, color: "var(--fg-2)" }}>0:06 / 0:17</span>
-            </div>
           </div>
         </section>
 

@@ -15,7 +15,7 @@ export function ClipVideo({ src }: { src?: string }) {
       playsInline
       preload="metadata"
       onError={() => setOk(false)}
-      style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", zIndex: 3, background: "#000", borderRadius: "inherit" }}
+      style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "contain", zIndex: 3, background: "#000", borderRadius: "inherit" }}
     />
   );
 }
