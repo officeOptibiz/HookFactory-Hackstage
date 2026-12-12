@@ -156,6 +156,10 @@ class RenderRequest(BaseModel):
     concept: dict
     asset_urls: list[str] = Field(default_factory=list)
     subtitles: Literal["phrase", "word"] = "word"
+    # opțional: aspectul textului (vezi render.Look). Ex.: {"lyrics": "none", "text_scale": 1.3,
+    # "accent": "#FF3B7F", "text_color": "#FFFFFF", "font": "anton", "position": "middle",
+    # "header": true, "progress_bar": false, "beat_zoom": true}
+    style: Optional[dict] = None
 
 
 @app.post("/render", dependencies=[Depends(auth)])
@@ -176,7 +180,7 @@ def render_endpoint(req: RenderRequest):
         out = work / f"{req.clip_id}.mp4"
         try:
             info = renderer.render(audio, req.segment.model_dump(), req.concept, assets, out,
-                                   subtitles=req.subtitles, seed=hash(req.clip_id) & 0xFFFF)
+                                   subtitles=req.subtitles, seed=hash(req.clip_id) & 0xFFFF, look=req.style)
         except RuntimeError as e:
             raise HTTPException(500, f"randarea a eșuat: {str(e)[-500:]}") from None
         t2 = time.perf_counter()

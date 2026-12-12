@@ -129,3 +129,24 @@ Cost per piesă (OpenAI): transcriere + corectare + hook-uri + concepte ≈ câ�
 - Log per clip: `render clp_… [template]: descărcare … ms, randare … ms, upload … ms`.
 - Fonturile sunt în `worker/fonts/` (Poppins, Anton; licență OFL), deci clipurile arată la fel pe Mac și pe Railway.
 - Rezervă: worker-ul de pe Mac + `cloudflared` (secțiunea de mai sus) — se schimbă doar `WORKER_URL`.
+
+## Aspectul textului (`style` în `/render`, opțional)
+
+Fără `style`, fiecare template are aspectul lui implicit. Cu `style`, aplicația poate schimba textul per clip:
+
+| Câmp | Valori | Implicit |
+|---|---|---|
+| `lyrics` | `word` (karaoke pe cuvânt) · `phrase` · `none` (fără versuri) | karaoke / montaj: `subtitles`; **POV: `none`** (doar caseta POV) |
+| `header` | `true` / `false` — textul conceptului (titlu / caseta POV / titlul mare din montaj) | `true` |
+| `text_scale` | 0.6 – 1.6 | 1.0 |
+| `accent` | `#RRGGBB` — caseta cuvântului cântat + bara de progres | karaoke / montaj `#FFD60A`, POV `#C6F24E` |
+| `text_color` | `#RRGGBB` | `#FFFFFF` |
+| `font` | `poppins` · `anton` (condensat, majuscule) | `poppins` (montaj: Anton) |
+| `position` | `top` · `middle` · `bottom` — unde stau versurile | după template |
+| `progress_bar` | `true` / `false` | `true` |
+| `beat_zoom` | `true` / `false` — zoom pe beat (montaj, POV) | `true` |
+
+Exemplu: `"style": {"lyrics": "none", "accent": "#FF3B7F", "font": "anton", "text_scale": 1.3}`.
+Valorile invalide sunt ignorate (se folosește implicitul), deci un `style` greșit nu strică randarea.
+
+CLI: `python render.py ... --style '{"lyrics":"none","accent":"#FF3B7F"}'`.
