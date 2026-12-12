@@ -387,7 +387,7 @@ def beat_zoom(beats, style):
     for b in beats:   # ultimul beat ≤ t, ca if-uri imbricate
         last = f"if(gte(t,{b:.3f}),{b:.3f},{last})"
     z = f"(1+{amp}*exp(-{decay}*(t-{last})))"
-    return (f"scale=w='trunc({W}*{z}/2)*2':h='trunc({H}*{z}/2)*2':eval=frame,"
+    return (f"scale=w='trunc({W}*{z}/2)*2':h='trunc({H}*{z}/2)*2':eval=frame:flags=fast_bilinear,"
             f"crop={W}:{H},setsar=1")
 
 
