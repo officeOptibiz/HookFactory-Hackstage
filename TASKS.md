@@ -122,6 +122,22 @@
 - [ ] (dacă decidem) Workflow n8n → HeyGen pentru AI Twin; export în `/n8n`
 - [ ] Pitch: 4 slide-uri + demo 60 s / 4 min, răspunsuri pentru întrebări (drepturi, cost, scalare, om vs. AI)
 
+## Control mai mare înainte de randare (cerut de Răzvan, 12 dec.)
+
+Principiu: utilizatorul vede și modifică totul **înainte** să consume credite (cadre AI) sau timp de randare.
+
+1. **Hook-ul ajustabil pe waveform** — mânere de tras pentru început / sfârșit pe forma de undă (snap pe beat și pe începutul unui vers), lungime 6–30 s.
+   - [ ] **B (Mihnea):** mânere pe waveform + snap; la `/render` trimite `segment.start_s/end_s` noi + `words` tăiate din `track_words`.
+   - [ ] **A:** endpoint `POST /snap` (opțional): primește start/end aproximative → întoarce cele mai apropiate beat-uri / începuturi de vers.
+2. **Ascultare înainte de randare** — buton ▶ care redă exact bucata selectată, ca să nu fie tăieturi greșite cu câteva secunde.
+   - [ ] **B:** player audio pe interval (`currentTime = start`, oprire la `end`), din fișierul piesei; fără worker.
+3. **Textul pe ecran: sugerat de AI, editabil** — unde apare (sus / mijloc / jos, momentul) și ce scrie (header + versuri / fraze cheie).
+   - [ ] **A:** `POST /text-plan` → `{header, cues: [{start_s, end_s, text, position}]}` din concept + versuri; `/render` acceptă `text_cues` care le înlocuiesc pe cele automate.
+   - [ ] **B:** editor de text pe cronologie (modificare text, mutare, ștergere) + previzualizare cu poza / cadrul de fundal.
+4. **Cadre AI: propunerea întâi, generarea după** — înainte de orice cost: regizorul AI arată ce a înțeles din piesă (poveste, stare, ritm), lista de cadre (vers → ce arată, loc, tip de plan) sau planul-secvență, plus costul și timpul estimate.
+   - [ ] **A:** `POST /ai-plan` (fără cost la Omni, doar LLM) → `{intelegere, cadre[{vers, ce_arata, prompt}], cost_estimat_usd, minute_estimate}`; `/ai-shots` acceptă planul editat (`prompts`) și generează exact acele cadre.
+   - [ ] **B:** ecran „Propunere AI”: utilizatorul editează / șterge / reordonează cadrele, alege mod (mix / doar AI / plan-secvență), vede costul → buton „Generează (≈3,70 $)”.
+
 ## Infrastructură (de știut)
 
 | Ce | Unde |
