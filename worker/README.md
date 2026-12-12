@@ -250,9 +250,11 @@ Fără `segments` → doar lista de trenduri. `period`: 7 | 30 | 120 zile.
 ```
 „Randează din trend” = `POST /render` cu `match.concept` și segmentul lui.
 
-## Cadre generate cu AI (Veo): `POST /ai-shots`, `ai_visuals` / `ai_shot_urls` în `/render`
+## Cadre generate cu AI (Gemini Omni Flash): `POST /ai-shots`, `ai_visuals` / `ai_shot_urls` în `/render`
 
-Veo generează cadre video scurte (≈6 s, 9:16) din ideea clipului / a trendului și din versuri; randarea le taie **pe beat printre cadrele reale**
+**Decizie (12 dec.): folosim Gemini Omni Flash** (`VIDEO_AI_PROVIDER=omni`, cheia `GEMINI_API_KEY`). Veo a fost oprit în Gemini API pe 22 oct. 2026 și e în retragere și pe Google Cloud, cu Omni ca înlocuitor; codul pentru Veo rămâne, nefolosit.
+
+Modelul generează cadre video scurte (≈6 s, 9:16, 1080p) din ideea clipului / a trendului și din versuri; randarea le taie **pe beat printre cadrele reale**
 (b-roll), iar **fără alte materiale (piesă fără videoclip) tot clipul e din cadre AI**. Prompturile le scrie LLM-ul (în engleză, cu o paletă comună
 ca să pară din același clip). Clipul primește eticheta „Conținut generat cu AI” și `ai_generated_background: true`.
 
