@@ -5,6 +5,7 @@
 import type { ClipTile, Concept, Hook, JournalRow, MobileReview, ReviewItem, ReviewState, TrackRow, Workspace } from "./view";
 import { C } from "./view";
 import { cleanStyle, styleLabel } from "./style";
+import type { TrendsData } from "./trends";
 import { defaultDescription, defaultYoutubeTitle, normalizeTags } from "./caption";
 import { env } from "./env";
 import { supabaseServer } from "./supabase/server";
@@ -136,12 +137,13 @@ export type WorkspaceView = Workspace & {
   rendering: number; rendered: number; conceptState: Record<string, RenderState>;
   /** clips still generating their AI shots (worker /ai-shots, minutes) */
   aiGenerating: number;
+  trends: TrendsData | null; trendsAt: string | null;
 };
 
 export async function getWorkspace(trackId: string): Promise<WorkspaceView | null> {
   const sb = await db();
   const [{ data: t, error }, { data: concepts }, { data: clips }, { data: auth }, { count: assetCount }] = await Promise.all([
-    sb.from("tracks").select("id,title,status,released,analysis,owner_id,updated_at").eq("id", trackId).maybeSingle(),
+    sb.from("tracks").select("id,title,status,released,analysis,owner_id,updated_at,trends,trends_at").eq("id", trackId).maybeSingle(),
     sb.from("concepts").select("id,segment_id,template,on_screen_text,description,hashtags").eq("track_id", trackId).order("id"),
     sb.from("clips").select("status,storage_key,concept_id,updated_at,ai_phase").eq("track_id", trackId),
     sb.auth.getUser(),
@@ -196,6 +198,8 @@ export async function getWorkspace(trackId: string): Promise<WorkspaceView | nul
     assetCount: assetCount ?? 0,
     rendering: rendering.length,
     aiGenerating: rendering.filter((c) => c.ai_phase === "shots").length,
+    trends: (t.trends ?? null) as TrendsData | null,
+    trendsAt: t.trends_at ?? null,
     rendered: done,
     conceptState,
     crumb: t.owner_id ? "Piese" : "Piese / Demo",

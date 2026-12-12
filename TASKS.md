@@ -34,7 +34,7 @@
 - [x] **B (Mihnea)** *(gata: „Imagine” pe pagina piesei; 2 pași `/ai-shots` → `/render` cu `ai_shot_urls` + `ai_mode`, stare „Se generează cadrele AI…” pe clip și pe buton; cadrele se păstrează pe clip (`clips.ai_shots`) și se refolosesc la „Refă cu comentariul”; eticheta AI + costul estimat pe clip și la aprobare; clipurile cu AI sunt blocate în Buffer, cu „Descarcă mp4” pentru postare manuală; max 4 concepte „mix” / 2 „doar AI” pe cerere, din cauza plafonului de 20 cadre/zi; `idea` din Trenduri e acceptată de rută, se leagă când există secțiunea Trenduri)*: la randare, alegere „Imagine”: **Videoclip** (ca acum) · **Videoclip + cadre AI** (`mode: "mix"`) · **Doar AI** (`mode: "only"`, și pentru piese fără videoclip). Generarea durează minute → recomandat în 2 pași: `POST /ai-shots` (job în fundal, cu stare „se generează cadrele AI…”) → `/render` cu `ai_shot_urls` + `ai_mode`. Vechiul punct: comutator „Cadre AI” → `/render` cu `ai_visuals: {n: 3, idea}` (idea = ideea trendului, dacă vine din Trenduri); pe clip: eticheta AI (`ai_generated_background`) + costul; clipurile cu AI nu intră automat în Buffer.
 
 **Lock-in (Răzvan, 17:50):** provocarea aleasă = **Jackpot – „Automated content for artists”** (sau Content & Production, dacă formularul nu are Jackpot). Descrierea trimisă promite publicare pe **TikTok, Instagram și YouTube Shorts**.
-- [ ] **Mihnea:** canal **Instagram** în Buffer (pe lângă TikTok și YouTube Shorts), testat cu un clip aprobat.
+- [x] **Mihnea** *(gata în cod: Instagram pleacă ca **Reel**, opțional și în grila profilului; bifabil alături de TikTok / YouTube Shorts; de testat cu un clip aprobat)*: canal **Instagram** în Buffer (pe lângă TikTok și YouTube Shorts), testat cu un clip aprobat.
 - Regulament: predare până duminică **10:00** (prototip + repo + video); jurizare Impact 30 / Funcționalitate 25 / Originalitate 20 / Aplicabilitate 15 / Prezentare 10; conținutul AI etichetat + lista tool-urilor AI la predare (art. 5.2, 9.2).
 
 **De decis acum** (5 min, la sincronizare): AI Twin (HeyGen) — da / nu · template „fragment din videoclip” — da / nu · Veo după draft — da / nu.
@@ -109,7 +109,7 @@
 
 - [x] **A**: `POST /trends` — trenduri TikTok (Apify) + potrivire AI pe hook-uri, cu concept gata de randat. Detalii în `worker/README.md`.
 - [x] **Răzvan**: `APIFY_TOKEN` pe Railway (worker) — trenduri reale din RO, testat.
-- [ ] **B**: secțiune „Trenduri” în workspace-ul piesei: carduri cu trendul, de ce se potrivește, ideea + buton „Randează din trend” (`/render` cu `match.concept`); eticheta „exemplu” dacă `source == "example"`. Eventual `APIFY_TOKEN` în `.env.example` (de anunțat).
+- [x] **B** *(gata: secțiunea „Trenduri TikTok · România” pe pagina piesei — „Caută trenduri” / „Reîmprospătează” (~0,40 $), rezultatul se păstrează pe piesă (`tracks.trends`); carduri cu trendul, scor, hook, idee, de ce; „Randează din trend” → concept nou (`concepts.trend`) → randare cu „Imagine” / „Aspect text” și `idea` pentru cadrele AI; „exemplu” dacă `source == "example"`; top trenduri RO)*: secțiune „Trenduri” în workspace-ul piesei: carduri cu trendul, de ce se potrivește, ideea + buton „Randează din trend” (`/render` cu `match.concept`); eticheta „exemplu” dacă `source == "example"`. Eventual `APIFY_TOKEN` în `.env.example` (de anunțat).
 
 **Din plan**
 - [ ] Afișare `kind` (Refren / Drop / Strofă) și `reason` pe hook; hook-ul pe forma de undă

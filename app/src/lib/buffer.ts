@@ -124,11 +124,13 @@ export type PublishMode = "queue" | "now" | "at";
 export type YoutubePrivacy = "public" | "unlisted" | "private";
 /** YouTube needs a title (max 100) and a category on create; clips go out as Shorts in "Music". */
 export type YoutubeOptions = { title: string; privacy: YoutubePrivacy };
+/** Instagram Reels: share to the profile grid too; tags as first comment instead of in the caption. */
+export type InstagramOptions = { shareToFeed: boolean; firstComment?: string | null };
 
 /** Creates a video post on one channel. */
 export async function createVideoPost(input: {
   channel: BufferChannel; text: string; assetId: string; mode: PublishMode; dueAt?: string | null; aiGenerated?: boolean;
-  youtube?: YoutubeOptions;
+  youtube?: YoutubeOptions; instagram?: InstagramOptions;
 }): Promise<{ id: string; dueAt: string | null }> {
   const metadata =
     input.channel.service === "youtube"
@@ -142,7 +144,17 @@ export async function createVideoPost(input: {
             isAiGenerated: Boolean(input.aiGenerated),
           },
         }
-      : undefined;
+      : input.channel.service === "instagram"
+        ? {
+            // Reel, also shown in the profile grid; first comment = the tags (optional).
+            instagram: {
+              type: "reel",
+              shouldShareToFeed: input.instagram?.shareToFeed ?? true,
+              isAiGenerated: Boolean(input.aiGenerated),
+              ...(input.instagram?.firstComment ? { firstComment: input.instagram.firstComment.slice(0, 2200) } : {}),
+            },
+          }
+        : undefined;
   const mode = input.mode === "now" ? "shareNow" : input.mode === "at" ? "customScheduled" : "addToQueue";
   const schedulingType = input.channel.defaultToReminders || (input.channel.service === "instagram" && input.channel.type === "profile") ? "notification" : "automatic";
   const d = await gql<{ createPost: { post?: { id: string; dueAt: string | null }; message?: string } }>(

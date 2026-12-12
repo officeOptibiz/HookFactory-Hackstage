@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Coada Buffer" };
 export const dynamic = "force-dynamic";
 
 const TZ = "Europe/Bucharest";
-const SERVICE: Record<string, string> = { tiktok: "TikTok", instagram: "Instagram", youtube: "YouTube Shorts", facebook: "Facebook" };
+const SERVICE: Record<string, string> = { tiktok: "TikTok", instagram: "Instagram Reels", youtube: "YouTube Shorts", facebook: "Facebook" };
 const dayKey = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: TZ });
 const hm = (iso: string) => new Date(iso).toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit", timeZone: TZ });
 const when = (iso: string) => new Date(iso).toLocaleString("ro-RO", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: TZ });
