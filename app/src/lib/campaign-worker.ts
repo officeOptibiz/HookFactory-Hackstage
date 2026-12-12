@@ -16,6 +16,8 @@ export type CampaignRow = {
   product_description: string | null;
   brand_name: string | null;
   aspect_ratio: string;
+  duration_s: number;
+  resolution: string;
   status: string;
   artist_photo_ids: string[];
   video_prompt: string | null;
@@ -25,7 +27,7 @@ export type CampaignRow = {
 };
 
 export const CAMPAIGN_ROW_COLS =
-  "id,prompt,product_name,product_description,brand_name,aspect_ratio,status,artist_photo_ids,video_prompt,video_prompt_meta,result,artists(name)";
+  "id,prompt,product_name,product_description,brand_name,aspect_ratio,duration_s,resolution,status,artist_photo_ids,video_prompt,video_prompt_meta,result,artists(name)";
 
 export async function loadCampaign(sb: Sb, id: string): Promise<CampaignRow> {
   const { data } = await sb.from("campaigns").select(CAMPAIGN_ROW_COLS).eq("id", id).maybeSingle();
@@ -79,7 +81,7 @@ type PromptOut = { title: string; duration_s: number; shots: number; video_promp
 /** Brief liber → regie (OpenAI cu vision), salvată în campaigns.video_prompt. */
 export async function generateVideoPrompt(sb: Sb, c: CampaignRow, opts: { duration?: number; extra?: string | null } = {}) {
   const refs = await campaignRefs(sb, c, 900);
-  const duration = opts.duration ?? c.video_prompt_meta?.duration_s ?? 15;
+  const duration = opts.duration ?? c.duration_s ?? 20;
   const out = await callWorker<PromptOut>("/campaign-prompt", {
     campaign_id: c.id,
     request: c.prompt,
@@ -90,11 +92,11 @@ export async function generateVideoPrompt(sb: Sb, c: CampaignRow, opts: { durati
     aspect_ratio: c.aspect_ratio,
     duration_s: duration,
     extra: opts.extra ?? null,
-    artist_images: refs.artist.slice(0, 4),
-    product_images: refs.product.slice(0, 3),
+    artist_images: refs.artist, // workerul alege aceleași poze, în aceeași ordine, ca la video (@image_N)
+    product_images: refs.product,
     logo_image: refs.logo,
   });
-  const meta: VideoPromptMeta = { title: out.title, duration_s: out.duration_s, shots: out.shots, summary_ro: out.summary_ro, edited: false, extra: opts.extra ?? null };
+  const meta: VideoPromptMeta = { title: out.title, duration_s: duration, aspect_ratio: c.aspect_ratio, shots: out.shots, summary_ro: out.summary_ro, edited: false, extra: opts.extra ?? null };
   const { error } = await sb.from("campaigns").update({ video_prompt: out.video_prompt, video_prompt_meta: meta, video_prompt_at: new Date().toISOString() }).eq("id", c.id);
   if (error) throw error;
   c.video_prompt = out.video_prompt;
@@ -108,8 +110,11 @@ export type VideoLaunch = {
   status?: string;
   reused?: boolean;
   endpoint: string;
-  body: { prompt: string; image_urls: string[]; duration: number; aspect_ratio: string; mode: string; sound: string; multi_shots: boolean };
+  body: { prompt: string; image_urls: string[]; duration: number; aspect_ratio: string; resolution: string };
   prompt_chars: number;
+  adjustments: string[];
+  tags: { artist: string[]; product: string[]; logo: string[] };
+  price_usd: number | null;
   refs: { artist: number; product: number; logo: number; dropped: number };
   output: string;
   live: boolean;

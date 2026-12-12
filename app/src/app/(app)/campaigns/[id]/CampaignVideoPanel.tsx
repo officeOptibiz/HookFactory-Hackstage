@@ -9,8 +9,11 @@ type Launch = {
   dry_run?: boolean;
   job_id?: string;
   endpoint: string;
-  body: { prompt: string; image_urls: string[]; duration: number; aspect_ratio: string; mode: string; sound: string; multi_shots: boolean };
+  body: { prompt: string; image_urls: string[]; duration: number; aspect_ratio: string; resolution: string };
   prompt_chars: number;
+  adjustments?: string[];
+  tags?: { artist: string[]; product: string[]; logo: string[] };
+  price_usd?: number | null;
   refs: { artist: number; product: number; logo: number; dropped: number };
   output: string;
   live: boolean;
@@ -104,7 +107,7 @@ export function CampaignVideoPanel({ id, status: initialStatus, error: initialEr
     <section className="card stack">
       <div className="row-between">
         <h2 className="h3">Video Kling</h2>
-        <span className="pill pill-mono">Higgsfield · Kling O3 · referințe</span>
+        <span className="pill pill-mono">Higgsfield · Kling 4.0 · reference-to-video</span>
       </div>
 
       {videoUrl && status === "READY" ? (
@@ -137,9 +140,20 @@ export function CampaignVideoPanel({ id, status: initialStatus, error: initialEr
             </span>
           </div>
           <div className="sub">
-            Ar pleca: <span className="mono">POST {launch.endpoint}</span> · {launch.body.duration}s · {launch.body.aspect_ratio} · mode {launch.body.mode} · sunet {launch.body.sound} · prompt {launch.prompt_chars}/2500 caractere ·
-            referințe {launch.refs.artist} artist + {launch.refs.product} produs + {launch.refs.logo} logo{launch.refs.dropped ? ` (${launch.refs.dropped} poze peste limită, neincluse)` : ""}
+            Ar pleca: <span className="mono">POST {launch.endpoint}</span> · {launch.body.duration}s · {launch.body.aspect_ratio} · {launch.body.resolution} · prompt {launch.prompt_chars} caractere ·
+            referințe {launch.refs.artist} artist + {launch.refs.product} produs + {launch.refs.logo} logo{launch.refs.dropped ? ` (${launch.refs.dropped} poze peste limita de 10, neincluse)` : ""}
+            {launch.price_usd != null ? <> · cost ~<b style={{ color: "var(--fg)" }}>{launch.price_usd} $</b></> : null}
           </div>
+          {launch.tags ? (
+            <div className="sub">
+              În prompt: artist = <span className="mono">{launch.tags.artist.join(" ")}</span>
+              {launch.tags.product.length ? <> · produs = <span className="mono">{launch.tags.product.join(" ")}</span></> : null}
+              {launch.tags.logo.length ? <> · logo = <span className="mono">{launch.tags.logo.join(" ")}</span></> : null}
+            </div>
+          ) : null}
+          {launch.adjustments?.length ? (
+            <div className="sub" style={{ color: "var(--amber)" }}>Ajustat pentru API: {launch.adjustments.join("; ")}</div>
+          ) : null}
           <div className="sub">Video-ul s-ar salva în <span className="mono">{launch.output}</span>. Cheie Higgsfield pe worker: {launch.has_key ? "da" : "NU"}.</div>
           {launch.estimate ? (
             <div className="sub">Cost estimat Higgsfield: {launch.estimate.usd ? <b style={{ color: "var(--fg)" }}>{launch.estimate.usd} $</b> : <span className="c-red">{launch.estimate.error}</span>}</div>

@@ -85,7 +85,7 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
             <span style={{ fontWeight: 500 }}>{c.brand_name || "Fără brand"}</span>
           </div>
           <div className="divided stack-sm sub">
-            <div>Format: <span className="mono" style={{ color: "var(--fg-3)" }}>{c.aspect_ratio}</span></div>
+            <div>Video: <span className="mono" style={{ color: "var(--fg-3)" }}>{c.aspect_ratio} · {c.duration_s}s · {c.resolution}</span></div>
             <div>Creată: <span className="mono" style={{ color: "var(--fg-3)" }}>{new Date(c.created_at).toLocaleString("ro-RO")}</span></div>
             <div>ID: <span className="mono" style={{ color: "var(--fg-3)" }}>{c.id}</span></div>
           </div>

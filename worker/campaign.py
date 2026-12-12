@@ -29,7 +29,7 @@ Rules:
   (hair, makeup, outfit, accessories) taken from the photos, changed only where the user asked for a different look;
   end with "stays exactly the same in every shot". Use he/she/they matching how the artist presents in the photos.
 - Paragraph 2: the shot list with exact timestamps ("0–2s: …", then "hard cut to …"). Total exactly the requested duration.
-  6–8 shots for 15 s, 4–5 for 10 s, 2–3 for 5 s. Alternate artist shots with product hero shots (macro, rotation, light streak).
+  Roughly one shot every 2 seconds (about 10 shots for 20 s, 15 for 30 s, 5 for 10 s). Alternate artist shots with product hero shots (macro, rotation, light streak).
   At least one shot where the artist holds the product with its front facing the camera. Every shot has its own camera move.
 - The final shot: the brand logo alone, centred, still and sharp, on a clean background matching the setting, if a logo
   image is given. Without a logo: the product alone as a hero packshot with the brand name only if a brand name is given.
@@ -38,10 +38,11 @@ Rules:
 - Describe the product precisely from its photos (shape, colour, material, label). Never invent text on the product.
 - Respect the setting, mood and anything specific the user asked for; fill the rest with strong, concrete visual ideas.
 - No on-screen text or subtitles except the logo. No other people unless the user asks.
-- The video model gets the photos as reference images: call the artist "the woman/man/person from the reference images"
-  once in paragraph 1, then she/he/they. Keep the product and logo "exactly as in the reference images".
-- HARD LIMIT: the whole video_prompt must be at most 2200 characters (the video model truncates longer prompts).
-  The example is longer; be just as concrete but tighter.
+- The video model (Kling 4.0) gets the photos as reference images named @image_1, @image_2 … The user message tells
+  you which tags are the artist, the product and the logo. Use those exact tags: in paragraph 1 introduce the artist
+  as e.g. "The woman from @image_1 and @image_2 …", every product hero shot names the product tag (e.g. "the bottle
+  from @image_5"), the final logo shot names the logo tag. Then she/he/they in between.
+- Keep the whole video_prompt under 3000 characters.
 - Plain prose, no markdown, no bullet points, no headings."""
 
 SCHEMA = {
@@ -58,12 +59,18 @@ SCHEMA = {
 }
 
 
-def _check(data: dict, duration: int) -> Optional[str]:
+def _check(data: dict, duration: int, tags: Optional[dict] = None) -> Optional[str]:
     p = data.get("video_prompt", "")
     if len(p) < 400:
         return "video_prompt e prea scurt: scrie toate cele trei paragrafe, ca în exemplu."
     if len(p) > MAX_CHARS:
         return f"video_prompt are {len(p)} caractere; limita e {MAX_CHARS}. Scurtează-l păstrând toate cadrele și structura."
+    if tags and tags.get("artist") and tags["artist"][0] not in p:
+        return f"Numește artistul cu tag-ul pozelor lui ({', '.join(tags['artist'])}), cum cere regula."
+    if tags and tags.get("product") and not any(t in p for t in tags["product"]):
+        return f"Cadrele cu produsul trebuie să numească tag-ul produsului ({', '.join(tags['product'])})."
+    if tags and tags.get("logo") and tags["logo"][0] not in p:
+        return f"Cadrul final cu logo-ul trebuie să numească {tags['logo'][0]}."
     if "0–" not in p and "0-" not in p:
         return "Lipsesc timestamp-urile (0–2s: …). Respectă structura exemplului."
     if abs(float(data.get("duration_s", 0)) - duration) > 1:
@@ -71,12 +78,15 @@ def _check(data: dict, duration: int) -> Optional[str]:
     return None
 
 
-MAX_CHARS = 2300   # Kling: 2500 cu tot cu fraza despre pozele de referință pusă în față
+MAX_CHARS = 3200   # regia; worker/kling.py are limita finală (KLING_PROMPT_MAX)
 
 
-def video_prompt(brief: dict, images: dict, duration: int = 15) -> dict:
+def video_prompt(brief: dict, images: dict, duration: int = 20) -> dict:
     """brief: {request, artist, product_name, product_description, brand_name, aspect_ratio, extra}
-    images: {"artist": [url], "product": [url], "logo": url|None} (URL-uri semnate, citite de OpenAI)."""
+    images: {"artist": [url], "product": [url], "logo": url|None} (URL-uri semnate, citite de OpenAI), deja alese
+    cu kling.pick_refs, în aceeași ordine ca la video → tag-urile @image_N se potrivesc."""
+    import kling
+    tags = kling.ref_tags(len(images.get("artist") or []), len(images.get("product") or []), 1 if images.get("logo") else 0)
     lines = [
         f"User request (verbatim): {brief.get('request', '').strip()}",
         f"Artist name: {brief.get('artist') or 'unknown'}",
@@ -90,6 +100,8 @@ def video_prompt(brief: dict, images: dict, duration: int = 15) -> dict:
     lines.append(f"Duration: exactly {duration} seconds")
     if brief.get("extra"):
         lines.append(f"Extra instructions for this version: {brief['extra']}")
+    lines.append("Reference image tags (use them exactly): "
+                 + "; ".join(f"{k}: {', '.join(v)}" for k, v in tags.items() if v))
 
     content: list = [{"type": "text", "text": "\n".join(lines)}]
 
@@ -100,9 +112,9 @@ def video_prompt(brief: dict, images: dict, duration: int = 15) -> dict:
         for u in urls:
             content.append({"type": "image_url", "image_url": {"url": u, "detail": "auto"}})
 
-    add("Photos of the artist:", (images.get("artist") or [])[:4])
-    add("Photos of the product:", (images.get("product") or [])[:3])
-    add("Brand logo:", [images["logo"]] if images.get("logo") else [])
+    add(f"Photos of the artist ({', '.join(tags['artist'])}):", images.get("artist") or [])
+    add(f"Photos of the product ({', '.join(tags['product'])}):", images.get("product") or [])
+    add(f"Brand logo ({', '.join(tags['logo'])}):", [images["logo"]] if images.get("logo") else [])
 
-    return chat_json(SYSTEM, content, SCHEMA, name="campaign_prompt", check=lambda d: _check(d, duration),
+    return chat_json(SYSTEM, content, SCHEMA, name="campaign_prompt", check=lambda d: _check(d, duration, tags),
                      model=None)

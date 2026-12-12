@@ -9,7 +9,8 @@ import { supabaseServer } from "./supabase/server";
 export const CAMPAIGN_BUCKET = "hookfactory-campaigns";
 
 export type CampaignStatus = "DRAFT" | "QUEUED" | "GENERATING" | "READY" | "FAILED";
-export type AspectRatio = "9:16" | "1:1" | "4:5" | "16:9";
+export type AspectRatio = "auto" | "21:9" | "16:9" | "1:1" | "9:16" | "4:5";
+export type Resolution = "720p" | "1080p" | "4k";
 
 export type ArtistPhoto = { id: string; storage_key: string; url: string | null };
 /** preset = artist fix (demo), owner_id NULL, poze doar din bucket: presets/<folder>/ */
@@ -27,6 +28,8 @@ export type Campaign = {
   brand_name: string | null;
   prompt: string;
   aspect_ratio: AspectRatio;
+  duration_s: number;
+  resolution: Resolution;
   status: CampaignStatus;
   created_at: string;
   video_prompt: string | null;
@@ -34,7 +37,7 @@ export type Campaign = {
   video_prompt_at: string | null;
   result: Record<string, unknown> | null;
 };
-export type VideoPromptMeta = { title?: string; duration_s?: number; shots?: number; summary_ro?: string; edited?: boolean; extra?: string | null };
+export type VideoPromptMeta = { title?: string; duration_s?: number; aspect_ratio?: string; shots?: number; summary_ro?: string; edited?: boolean; extra?: string | null };
 export type CampaignDetail = Campaign & { photos: ArtistPhoto[]; assets: CampaignAsset[] };
 export type CampaignCard = Campaign & { cover: string | null; photo_count: number; product_count: number; has_logo: boolean };
 
@@ -49,7 +52,7 @@ async function sign(sb: Sb, keys: string[]): Promise<Map<string, string>> {
 }
 
 const CAMPAIGN_COLS =
-  "id,name,artist_id,artist_photo_ids,product_name,product_description,brand_name,prompt,aspect_ratio,status,created_at,video_prompt,video_prompt_meta,video_prompt_at,result,artists(name)";
+  "id,name,artist_id,artist_photo_ids,product_name,product_description,brand_name,prompt,aspect_ratio,duration_s,resolution,status,created_at,video_prompt,video_prompt_meta,video_prompt_at,result,artists(name)";
 
 type CampaignRow = Omit<Campaign, "artist_name"> & { artists: { name: string } | { name: string }[] | null };
 function toCampaign(r: CampaignRow): Campaign {

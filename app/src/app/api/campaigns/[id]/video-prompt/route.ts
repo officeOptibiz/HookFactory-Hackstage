@@ -20,8 +20,12 @@ export const POST = handle(async (req: Request, ctx: Ctx) => {
   const { sb } = await requireUser();
   const body = (await req.json().catch(() => ({}))) as { extra?: unknown; duration_s?: unknown };
   const extra = typeof body.extra === "string" && body.extra.trim() ? body.extra.trim().slice(0, 1000) : null;
-  const duration = typeof body.duration_s === "number" && body.duration_s >= 3 && body.duration_s <= 15 ? Math.round(body.duration_s) : 15;
   const c = await loadCampaign(sb, id);
+  const duration = typeof body.duration_s === "number" && body.duration_s >= 3 && body.duration_s <= 30 ? Math.round(body.duration_s) : c.duration_s;
+  if (duration !== c.duration_s) {
+    await sb.from("campaigns").update({ duration_s: duration }).eq("id", id);
+    c.duration_s = duration;
+  }
   return NextResponse.json(await generateVideoPrompt(sb, c, { duration, extra }));
 });
 
@@ -31,7 +35,7 @@ export const PATCH = handle(async (req: Request, ctx: Ctx) => {
   const { id } = await ctx.params;
   const { sb } = await requireUser();
   const body = (await req.json().catch(() => null)) as { video_prompt?: unknown } | null;
-  const text = typeof body?.video_prompt === "string" ? body.video_prompt.trim().slice(0, 2300) : "";
+  const text = typeof body?.video_prompt === "string" ? body.video_prompt.trim().slice(0, 3500) : "";
   if (text.length < 50) throw new HttpError(400, "video_prompt too short");
 
   const { data: c } = await sb.from("campaigns").select("video_prompt_meta").eq("id", id).maybeSingle();

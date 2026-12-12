@@ -8,7 +8,8 @@ export const dynamic = "force-dynamic";
 
 export const GET = handle(async () => NextResponse.json({ campaigns: await listCampaigns() }));
 
-const RATIOS = new Set(["9:16", "1:1", "4:5", "16:9"]);
+const RATIOS = new Set(["auto", "21:9", "16:9", "1:1", "9:16"]);
+const RESOLUTIONS = new Set(["720p", "1080p", "4k"]);
 const str = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
 
 /**
@@ -29,6 +30,8 @@ export const POST = handle(async (req: Request) => {
   const prompt = str(b.prompt, 4000);
   const artistId = str(b.artist_id, 40);
   const ratio = typeof b.aspect_ratio === "string" && RATIOS.has(b.aspect_ratio) ? b.aspect_ratio : "9:16";
+  const resolution = typeof b.resolution === "string" && RESOLUTIONS.has(b.resolution) ? b.resolution : "720p";
+  const duration = typeof b.duration_s === "number" && b.duration_s >= 3 && b.duration_s <= 30 ? Math.round(b.duration_s) : 20;
   if (!id) throw new HttpError(400, "invalid campaign id");
   if (!name || !productName || !prompt) throw new HttpError(400, "name, product_name and prompt required");
   if (!artistId) throw new HttpError(400, "artist required");
@@ -60,6 +63,8 @@ export const POST = handle(async (req: Request) => {
       brand_name: str(b.brand_name, 160),
       prompt,
       aspect_ratio: ratio,
+      duration_s: duration,
+      resolution,
       status: "DRAFT",
     })
     .select("id")

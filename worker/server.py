@@ -416,8 +416,8 @@ class CampaignPromptRequest(BaseModel):
     product_name: str
     product_description: Optional[str] = None
     brand_name: Optional[str] = None
-    aspect_ratio: Literal["9:16", "1:1", "4:5", "16:9"] = "9:16"
-    duration_s: int = Field(default=15, ge=3, le=15)        # Kling: 3–15 s
+    aspect_ratio: Literal["auto", "21:9", "16:9", "1:1", "9:16", "4:5"] = "9:16"
+    duration_s: int = Field(default=20, ge=3, le=30)        # Kling 4.0: 3–30 s
     extra: Optional[str] = Field(default=None, max_length=1000)
     artist_images: list[str] = []                          # URL-uri semnate
     product_images: list[str] = []
@@ -431,7 +431,8 @@ def campaign_prompt_endpoint(req: CampaignPromptRequest):
     import kling
     brief = req.model_dump(include={"request", "artist", "product_name", "product_description", "brand_name", "aspect_ratio", "extra"})
     brief["aspect_ratio"] = kling.ratio(req.aspect_ratio)
-    images = {"artist": req.artist_images, "product": req.product_images, "logo": req.logo_image}
+    art, prod, logo = kling.pick_refs(req.artist_images, req.product_images, req.logo_image)
+    images = {"artist": art, "product": prod, "logo": logo[0] if logo else None}
     try:
         return campaign.video_prompt(brief, images, req.duration_s)
     except RuntimeError as e:
@@ -440,11 +441,10 @@ def campaign_prompt_endpoint(req: CampaignPromptRequest):
 
 class CampaignVideoRequest(BaseModel):
     campaign_id: str
-    video_prompt: str = Field(min_length=50, max_length=2400)   # deja transformat de /campaign-prompt
-    duration_s: int = Field(default=15, ge=3, le=15)
-    aspect_ratio: Literal["9:16", "1:1", "4:5", "16:9"] = "9:16"
-    sound: bool = True
-    mode: Optional[Literal["std", "pro", "4k"]] = None
+    video_prompt: str = Field(min_length=50, max_length=4000)   # deja transformat de /campaign-prompt
+    duration_s: int = Field(default=20, ge=3, le=30)
+    aspect_ratio: Literal["auto", "21:9", "16:9", "1:1", "9:16", "4:5"] = "9:16"
+    resolution: Literal["720p", "1080p", "4k"] = "720p"
     artist_images: list[str] = []                              # URL-uri semnate, în ordinea dorită
     product_images: list[str] = []
     logo_image: Optional[str] = None
@@ -463,12 +463,14 @@ def campaign_video_endpoint(req: CampaignVideoRequest):
     (result: {video_key, request_id, model, elapsed_s, body})."""
     import kling
     art, prod, logo = kling.pick_refs(req.artist_images, req.product_images, req.logo_image)
-    prompt = kling.ref_preamble(len(art), len(prod), len(logo)) + req.video_prompt.strip()
+    tags = kling.ref_tags(len(art), len(prod), len(logo))
     try:
-        body = kling.build(prompt, art + prod + logo, req.duration_s, req.aspect_ratio, req.sound, req.mode)
+        body, adjustments = kling.build(req.video_prompt.strip(), art + prod + logo, tags, req.duration_s,
+                                        req.aspect_ratio, req.resolution)
     except ValueError as e:
         raise HTTPException(400, str(e)) from None
     info = {"endpoint": f"{kling.HF_API}/{kling.ENDPOINT}", "body": body, "prompt_chars": len(body["prompt"]),
+            "adjustments": adjustments, "tags": tags, "price_usd": kling.price(body),
             "refs": {"artist": len(art), "product": len(prod), "logo": len(logo),
                      "dropped": len(req.artist_images) + len(req.product_images) + (1 if req.logo_image else 0) - len(body["image_urls"])},
             "output": f"{req.output_bucket}/{req.output_key}", "live": kling.live(), "has_key": kling.available()}

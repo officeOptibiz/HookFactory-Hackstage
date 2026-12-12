@@ -1,25 +1,32 @@
-"""Kling (prin Higgsfield) pentru campanii: prompt regizat + poze de referință (artist, produs, logo) → reclamă video.
+"""Kling 4.0 (prin Higgsfield) pentru campanii: regie + poze de referință (artist, produs, logo) → reclamă video.
 
-Model: KLING_ENDPOINT (implicit `kling-video/o3/image-reference`, cel mai nou Kling cu mai multe poze de referință
-din API-ul Higgsfield; în docs nu există „Kling 4.0”, dec. 2026). Docs: docs.higgsfield.ai/docs/models/kling-o3/image-reference
-  body: prompt (≤2500 caractere), image_urls[] (URL-uri publice / semnate, în ordine), duration 3–15 s,
-        aspect_ratio 16:9 | 9:16 | 1:1, mode std | pro | 4k, sound on | off, multi_shots=false
-  răspuns: {request_id, status_url} → status_url până la "completed" → video.url (păstrat 7 zile la Higgsfield)
+Endpoint: KLING_ENDPOINT, implicit `kling-video/v4.0/reference-to-video`
+(open.higgsfield.ai/models/kling-video/v4.0/reference-to-video/api-reference, dec. 2026):
+  body: prompt (pozele se numesc @image_1, @image_2 … în ordinea din image_urls),
+        image_urls[] ≤10 (URL-uri publice / semnate), duration 3–30 (implicit 10),
+        resolution 720p | 1080p, aspect_ratio adaptive | 21:9 | 16:9 | 9:16 | 1:1
+  răspuns: {request_id, status_url} → status queued | in_progress | completed | failed | nsfw | canceled → video.url
+  preț afișat: ~0,126 $/s la 720p, ~0,188 $/s la 1080p.
 
-Siguranță: fără CAMPAIGN_VIDEO_LIVE=true pe worker, nu pleacă niciun apel plătit; /campaign-video întoarce doar
+Setările campaniei vin ca în aplicația Higgsfield (auto / 21:9 / 16:9 / 1:1 / 9:16, 3–30 s, 720p / 1080p / 4k);
+ce nu acceptă API-ul se ajustează și se raportează în `adjustments` (4k → 1080p, „auto” → „adaptive”).
+
+Siguranță: fără CAMPAIGN_VIDEO_LIVE=true pe worker nu pleacă niciun apel plătit; /campaign-video întoarce doar
 ce s-ar fi trimis (dry run). /estimate (gratuit) se poate cere separat.
 """
 import os
+import re
 import time
 
 import requests
 
 HF_API = "https://api.higgsfield.ai"
-ENDPOINT = os.getenv("KLING_ENDPOINT", "kling-video/o3/image-reference")
-MODE = os.getenv("KLING_MODE", "pro")              # std | pro | 4k
-MAX_REFS = int(os.getenv("KLING_MAX_REFS", "7"))   # câte poze de referință trimitem (docs nu dau o limită)
-PROMPT_MAX = 2500
-RATIOS = {"16:9", "9:16", "1:1"}
+ENDPOINT = os.getenv("KLING_ENDPOINT", "kling-video/v4.0/reference-to-video")
+MAX_REFS = int(os.getenv("KLING_MAX_REFS", "10"))
+ALLOW_4K = os.getenv("KLING_ALLOW_4K", "").lower() in ("1", "true", "yes")
+PROMPT_MAX = int(os.getenv("KLING_PROMPT_MAX", "4000"))
+RATIOS = {"adaptive", "21:9", "16:9", "9:16", "1:1"}
+USD_PER_S = {"720p": 0.1257, "1080p": 0.1879}
 
 
 def live():
@@ -36,50 +43,74 @@ def available():
 
 
 def ratio(r):
-    """4:5 nu există la Kling → 9:16 (vertical, ca la feed)."""
+    if r == "auto":
+        return "adaptive"
+    if r == "4:5":
+        return "9:16"
     return r if r in RATIOS else "9:16"
 
 
+def resolution(r):
+    if r == "4k" and not ALLOW_4K:
+        return "1080p"
+    return r if r in ("720p", "1080p", "4k") else "720p"
+
+
 def pick_refs(artist, product, logo):
-    """Ordinea contează (promptul spune care e care): artist, produs, logo. Max MAX_REFS: logo 1, produs ≤2, rest artist."""
+    """Ordinea fixă (și aceeași la regie și la video): artist, produs, logo. Max MAX_REFS:
+    logo 1, produs ≤3, restul artist."""
     logo_l = [logo] if logo else []
-    prod = list(product)[: max(0, min(2, MAX_REFS - len(logo_l) - 1))]
+    prod = list(product)[: max(0, min(3, MAX_REFS - len(logo_l) - 1))]
     art = list(artist)[: max(1, MAX_REFS - len(prod) - len(logo_l))]
     return art, prod, logo_l
 
 
-def ref_preamble(n_art, n_prod, n_logo):
-    """O propoziție scurtă înaintea regiei: ce reprezintă fiecare poză de referință."""
-    parts, i = [], 1
-    if n_art:
-        parts.append(f"images {i}–{i + n_art - 1} show the artist" if n_art > 1 else f"image {i} shows the artist")
-        i += n_art
-    if n_prod:
-        parts.append(f"images {i}–{i + n_prod - 1} show the product" if n_prod > 1 else f"image {i} shows the product")
-        i += n_prod
-    if n_logo:
-        parts.append(f"image {i} is the brand logo")
-    return ("Reference images: " + ", ".join(parts) + ". ") if parts else ""
+def ref_tags(n_art, n_prod, n_logo):
+    """{"artist": ["@image_1", …], "product": […], "logo": […]} — cum se numesc pozele în prompt."""
+    i, out = 1, {}
+    for k, n in (("artist", n_art), ("product", n_prod), ("logo", n_logo)):
+        out[k] = [f"@image_{j}" for j in range(i, i + n)]
+        i += n
+    return out
 
 
-def build(prompt, refs, duration, aspect_ratio, sound=True, mode=None):
-    """Corpul exact trimis la Higgsfield. Ridică ValueError dacă nu respectă limitele modelului."""
+def ref_sentence(tags):
+    """Pus în fața unui prompt scris/editat de mână care nu numește pozele."""
+    parts = []
+    if tags["artist"]:
+        parts.append(f"the artist is shown in {', '.join(tags['artist'])}")
+    if tags["product"]:
+        parts.append(f"the product in {', '.join(tags['product'])}")
+    if tags["logo"]:
+        parts.append(f"the brand logo in {tags['logo'][0]}")
+    return ("Reference images: " + "; ".join(parts) + ". ") if parts else ""
+
+
+def build(prompt, refs, tags, duration, aspect_ratio, res):
+    """Corpul exact trimis la Higgsfield + lista de ajustări. Ridică ValueError dacă nu respectă limitele."""
+    adjustments = []
+    if not re.search(r"@image_\d", prompt or ""):
+        prompt = ref_sentence(tags) + (prompt or "")
+        adjustments.append("promptul nu numea pozele (@image_N): am adăugat fraza cu referințele")
     if not prompt or len(prompt) > PROMPT_MAX:
-        raise ValueError(f"promptul are {len(prompt or '')} caractere; Kling acceptă cel mult {PROMPT_MAX}")
+        raise ValueError(f"promptul are {len(prompt or '')} caractere; limita setată e {PROMPT_MAX}")
     if not refs:
         raise ValueError("lipsesc pozele de referință")
     d = int(duration)
-    if not 3 <= d <= 15:
-        raise ValueError("durata la Kling e între 3 și 15 s")
-    return {
-        "prompt": prompt,
-        "image_urls": list(refs),
-        "multi_shots": False,
-        "duration": d,
-        "aspect_ratio": ratio(aspect_ratio),
-        "mode": mode or MODE,
-        "sound": "on" if sound else "off",
-    }
+    if not 3 <= d <= 30:
+        raise ValueError("durata la Kling 4.0 e între 3 și 30 s")
+    ar, rs = ratio(aspect_ratio), resolution(res)
+    if ar != aspect_ratio and not (aspect_ratio == "auto" and ar == "adaptive"):
+        adjustments.append(f"format {aspect_ratio} → {ar}")
+    if rs != res:
+        adjustments.append(f"rezoluția {res} nu e în API-ul Kling 4.0 reference-to-video → {rs}")
+    body = {"prompt": prompt, "image_urls": list(refs)[:10], "duration": d, "resolution": rs, "aspect_ratio": ar}
+    return body, adjustments
+
+
+def price(body):
+    rate = USD_PER_S.get(body.get("resolution"))
+    return round(rate * body["duration"], 2) if rate else None
 
 
 def _headers():
@@ -95,7 +126,7 @@ def estimate(body):
         return {"error": str(e)[:300]}
 
 
-def generate(body, out, timeout=1800, on_status=None):
+def generate(body, out, timeout=2400, on_status=None):
     """Trimite la Kling, așteaptă, descarcă mp4-ul în `out`. Doar cu CAMPAIGN_VIDEO_LIVE=true."""
     if not live():
         raise RuntimeError("CAMPAIGN_VIDEO_LIVE nu e activ pe worker: generarea reală e oprită")
@@ -128,7 +159,7 @@ def generate(body, out, timeout=1800, on_status=None):
         if st == "completed":
             break
         if st in ("failed", "nsfw", "canceled", "cancelled", "error"):
-            raise RuntimeError(f"Kling ({st}): {s.text[:400]}")
+            raise RuntimeError(f"Kling ({st}): {str(j.get('error') or s.text)[:400]}")
     url = (j.get("video") or {}).get("url")
     if not url:
         raise RuntimeError(f"Higgsfield nu a întors video: {str(j)[:300]}")

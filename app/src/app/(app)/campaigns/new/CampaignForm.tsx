@@ -3,18 +3,23 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon, SPARK_PATH, UPLOAD_PATH } from "@/components/Icon";
-import type { Artist, AspectRatio } from "@/lib/campaigns";
+import type { Artist, AspectRatio, Resolution } from "@/lib/campaigns";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
 const BUCKET = "hookfactory-campaigns";
 const MAX_MB = 20;
 const ACCEPT = "image/png,image/jpeg,image/webp,image/avif";
 const ACCEPT_LOGO = `${ACCEPT},image/svg+xml`;
+// Ca în Higgsfield (Kling 4.0): implicit 9:16, 20 s, 720p
 const RATIOS: { v: AspectRatio; label: string }[] = [
-  { v: "9:16", label: "9:16 Story / Reels" },
-  { v: "1:1", label: "1:1 Pătrat" },
-  { v: "16:9", label: "16:9 Banner" },
+  { v: "auto", label: "Auto" },
+  { v: "21:9", label: "21:9" },
+  { v: "16:9", label: "16:9" },
+  { v: "1:1", label: "1:1" },
+  { v: "9:16", label: "9:16" },
 ];
+const RESOLUTIONS: Resolution[] = ["720p", "1080p", "4k"];
+const USD_PER_S: Partial<Record<Resolution, number>> = { "720p": 0.1257, "1080p": 0.1879 };
 const PRESETS = [
   ["Editorial de lux", "Editorial de lux, lumină de studio moale, fundal neutru, produsul ținut natural în mână, tonuri calde."],
   ["Street / urban", "Stil street, noaptea în oraș, lumini de neon, grain de film, artistul în mișcare, produsul vizibil în prim-plan."],
@@ -112,6 +117,8 @@ export function CampaignForm({ artists }: { artists: Artist[] }) {
 
   const [prompt, setPrompt] = useState("");
   const [ratio, setRatio] = useState<AspectRatio>("9:16");
+  const [duration, setDuration] = useState(20);
+  const [resolution, setResolution] = useState<Resolution>("720p");
 
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; error?: boolean } | null>(null);
@@ -208,6 +215,8 @@ export function CampaignForm({ artists }: { artists: Artist[] }) {
         brand_name: brandName.trim(),
         prompt: prompt.trim(),
         aspect_ratio: ratio,
+        duration_s: duration,
+        resolution,
         assets,
       });
       router.push(`/campaigns/${id}?launch=1`);
@@ -374,12 +383,38 @@ export function CampaignForm({ artists }: { artists: Artist[] }) {
             disabled={busy}
           />
           <div className="row-between">
+            <span className="sub">Scrii liber; OpenAI îl transformă în regie shot cu shot înainte să plece la Kling.</span>
+            <span className="mono c-muted" style={{ fontSize: 12 }}>{prompt.length}/4000</span>
+          </div>
+        </Step>
+
+        <Step n={6} title="Video" done hint="Kling 4.0 · Higgsfield">
+          <div className="stack-sm">
+            <span className="label">Format</span>
             <div className="seg" role="group" aria-label="Format">
               {RATIOS.map((r) => (
                 <button key={r.v} type="button" aria-pressed={ratio === r.v} onClick={() => setRatio(r.v)} disabled={busy}>{r.label}</button>
               ))}
             </div>
-            <span className="mono c-muted" style={{ fontSize: 12 }}>{prompt.length}/4000</span>
+          </div>
+          <label className="stack-sm">
+            <span className="row-between">
+              <span className="label">Durată</span>
+              <span className="mono" style={{ fontSize: 13 }}>{duration} s</span>
+            </span>
+            <input type="range" min={3} max={30} step={1} value={duration} onChange={(e) => setDuration(Number(e.target.value))} disabled={busy} style={{ accentColor: "var(--accent)" }} />
+          </label>
+          <div className="stack-sm">
+            <span className="label">Rezoluție</span>
+            <div className="seg" role="group" aria-label="Rezoluție">
+              {RESOLUTIONS.map((r) => (
+                <button key={r} type="button" aria-pressed={resolution === r} onClick={() => setResolution(r)} disabled={busy}>{r}</button>
+              ))}
+            </div>
+            {resolution === "4k" ? <span className="sub">API-ul Kling 4.0 cu referințe acceptă doar 720p / 1080p: 4k se trimite ca 1080p.</span> : null}
+          </div>
+          <div className="sub">
+            Cost estimat: ~{((USD_PER_S[resolution] ?? USD_PER_S["1080p"]!) * duration).toFixed(2)} $ ({duration} s × {(USD_PER_S[resolution] ?? USD_PER_S["1080p"]!).toFixed(3)} $/s, prețul afișat de Higgsfield)
           </div>
         </Step>
       </div>
@@ -400,7 +435,7 @@ export function CampaignForm({ artists }: { artists: Artist[] }) {
             {mode === "upload" ? photos.files.length : picked.size} poze
           </div>
           <div>Produs: <span style={{ color: "var(--fg-3)" }}>{productName || "—"}</span> · {products.files.length} imagini</div>
-          <div>Format: <span className="mono" style={{ color: "var(--fg-3)" }}>{ratio}</span></div>
+          <div>Video: <span className="mono" style={{ color: "var(--fg-3)" }}>{ratio} · {duration}s · {resolution}</span></div>
         </div>
         <button type="submit" className="btn btn-primary btn-lg btn-lift" disabled={!ready || busy}>
           <Icon d={SPARK_PATH} /> {busy ? "Se creează…" : "Creează campania și video-ul"}

@@ -4,18 +4,18 @@ import { useState } from "react";
 import { Icon, REDO_PATH, SPARK_PATH } from "@/components/Icon";
 import type { VideoPromptMeta } from "@/lib/campaigns";
 
-const DURATIONS = [5, 10, 15]; // Kling: 3–15 s
+const DURATIONS = [5, 10, 15, 20, 25, 30]; // Kling 4.0: 3–30 s
 
 /**
  * Brief-ul liber al artistului -> prompt video regizat (worker /campaign-prompt, OpenAI cu vision).
  * Se generează la lansarea video-ului (sau de aici); se poate edita, salva, regenera cu o indicație în plus, copia.
- * Limita Kling: 2300 de caractere.
+ * Pozele se numesc @image_1, @image_2 … (aceeași ordine ca la Kling).
  */
 export function VideoPromptPanel({ id, brief, initial, initialMeta }: { id: string; brief: string; initial: string | null; initialMeta: VideoPromptMeta | null }) {
   const [text, setText] = useState(initial ?? "");
   const [saved, setSaved] = useState(initial ?? "");
   const [meta, setMeta] = useState<VideoPromptMeta | null>(initialMeta);
-  const [duration, setDuration] = useState(initialMeta?.duration_s && DURATIONS.includes(initialMeta.duration_s) ? initialMeta.duration_s : 15);
+  const [duration, setDuration] = useState(initialMeta?.duration_s && DURATIONS.includes(initialMeta.duration_s) ? initialMeta.duration_s : 20);
   const [extra, setExtra] = useState("");
   const [busy, setBusy] = useState<"gen" | "save" | null>(null);
   const [msg, setMsg] = useState<{ text: string; error?: boolean } | null>(null);
@@ -72,7 +72,7 @@ export function VideoPromptPanel({ id, brief, initial, initialMeta }: { id: stri
           <span className="row" style={{ gap: 6 }}>
             {meta.duration_s ? <span className="pill pill-mono">{meta.duration_s}s</span> : null}
             {meta.shots ? <span className="pill pill-mono">{meta.shots} cadre</span> : null}
-            <span className="pill pill-mono">{text.length}/2300</span>
+            <span className="pill pill-mono">{text.length} caractere</span>
             {meta.edited ? <span className="pill pill-amber">editat</span> : <span className="pill pill-violet">AI</span>}
           </span>
         ) : null}
@@ -98,7 +98,7 @@ export function VideoPromptPanel({ id, brief, initial, initialMeta }: { id: stri
           style={{ fontSize: 13, lineHeight: 1.55 }}
           value={text}
           placeholder="Regia apare aici după lansare (sau apasă Generează mai jos)."
-          maxLength={2300}
+          maxLength={3500}
           onChange={(e) => setText(e.target.value)}
           disabled={!!busy}
           aria-label="Prompt video"
