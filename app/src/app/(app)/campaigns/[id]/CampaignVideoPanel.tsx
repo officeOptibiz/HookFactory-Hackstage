@@ -35,7 +35,7 @@ const shortUrl = (u: string) => {
  * Lansarea video-ului: regia (OpenAI) → Kling prin Higgsfield cu toate pozele ca referințe → mp4 în bucket.
  * Pornește singur după „Creează campania” (?launch=1). În mod test arată exact ce ar pleca la Higgsfield.
  */
-export function CampaignVideoPanel({ id, status: initialStatus, error: initialError, videoUrl }: { id: string; status: CampaignStatus; error: string | null; videoUrl: string | null }) {
+export function CampaignVideoPanel({ id, status: initialStatus, error: initialError, videoUrl, canRecover }: { id: string; status: CampaignStatus; error: string | null; videoUrl: string | null; canRecover: boolean }) {
   const router = useRouter();
   const params = useSearchParams();
   const [status, setStatus] = useState<CampaignStatus>(initialStatus);
@@ -68,6 +68,21 @@ export function CampaignVideoPanel({ id, status: initialStatus, error: initialEr
       setError(e instanceof Error ? e.message : "Lansarea a eșuat");
     } finally {
       clearTimeout(t);
+      setPhase("idle");
+    }
+  }
+
+  async function recover() {
+    setError(null);
+    setPhase("sending");
+    try {
+      const res = await fetch(`/api/campaigns/${id}/launch`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ recover: true }) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error || res.statusText);
+      setStatus("GENERATING");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Recuperarea a eșuat");
+    } finally {
       setPhase("idle");
     }
   }
@@ -171,6 +186,12 @@ export function CampaignVideoPanel({ id, status: initialStatus, error: initialEr
 
       {launch && !launch.dry_run ? <div className="sub">Trimis la Kling · job <span className="mono">{launch.job_id}</span></div> : null}
       {error ? <div role="alert" className="c-red" style={{ fontSize: 13 }}>{error}</div> : null}
+      {status === "FAILED" && canRecover ? (
+        <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
+          <button type="button" className="btn btn-cyan" onClick={recover} disabled={busy}>Recuperează video-ul (fără cost nou)</button>
+          <span className="sub">Kling l-a generat deja; îl luăm de la Higgsfield (păstrat 7 zile) și îl salvăm în bucket.</span>
+        </div>
+      ) : null}
 
       <div className="divided stack-sm">
         <div className="row" style={{ gap: 14, flexWrap: "wrap" }}>

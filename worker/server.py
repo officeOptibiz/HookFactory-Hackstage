@@ -511,6 +511,36 @@ def campaign_video_endpoint(req: CampaignVideoRequest):
     return {"job_id": job_id, "status": "running", "reused": False, **info}
 
 
+class CampaignRecoverRequest(BaseModel):
+    campaign_id: str
+    request_id: str = Field(pattern=r"^[A-Za-z0-9_-]{6,80}$")
+    output_bucket: str = "hookfactory-campaigns"
+    output_key: str = Field(pattern=r"^[0-9a-f-]{36}/campaigns/cmp_[0-9a-f]{8}/output/[A-Za-z0-9_.-]+\.mp4$")
+
+
+@app.post("/campaign-video/recover", dependencies=[Depends(auth)])
+def campaign_video_recover(req: CampaignRecoverRequest):
+    """Video deja generat la Higgsfield (request_id) → descărcat și urcat în bucket. Fără cost nou. 202 {job_id}."""
+    import kling
+    job_id = "cmj_" + uuid.uuid4().hex[:12]
+    with _JOBS_LOCK:
+        JOBS[job_id] = {"job_id": job_id, "key": f"recover:{req.request_id}", "status": "running",
+                        "campaign_id": req.campaign_id, "request_id": req.request_id, "started_at": time.time()}
+
+    def run():
+        TMP.mkdir(exist_ok=True)
+        out = TMP / f"{job_id}.mp4"
+        try:
+            res = kling.fetch(req.request_id, out, timeout=900, on_status=lambda st: JOBS[job_id].update(st))
+            storage.put(out, req.output_key, content_type="video/mp4", bucket=req.output_bucket)
+            return {**res, "video_key": req.output_key, "bucket": req.output_bucket, "recovered": True}
+        finally:
+            out.unlink(missing_ok=True)
+
+    threading.Thread(target=_job_worker, args=(job_id, run), daemon=True).start()
+    return {"job_id": job_id, "status": "running"}
+
+
 # ---------------------------------------------------------------------------------------------------------------
 # AI Twin (HeyGen): artistul vorbește la cameră — teaser 9:16. Doar cu acordul artistului.
 

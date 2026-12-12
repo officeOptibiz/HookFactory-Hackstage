@@ -40,7 +40,8 @@ export const GET = handle(async (_req: Request, ctx: Ctx) => {
     return NextResponse.json({ status: "READY", result: next, video_url: s?.signedUrl ?? null });
   }
 
-  const next = { ...result, finished_at: new Date().toISOString(), error: job.error ?? "generarea a eșuat" };
+  // request_id rămâne: dacă video-ul s-a generat dar n-a putut fi salvat, se recuperează fără cost nou
+  const next = { ...result, finished_at: new Date().toISOString(), error: job.error ?? "generarea a eșuat", request_id: job.request_id ?? result.request_id ?? null };
   await sb.from("campaigns").update({ status: "FAILED", result: next }).eq("id", id);
   return NextResponse.json({ status: "FAILED", result: next });
 });

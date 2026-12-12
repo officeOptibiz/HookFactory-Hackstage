@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
-import { callWorker, campaignRefs, generateVideoPrompt, loadCampaign, type VideoLaunch } from "@/lib/campaign-worker";
+import { callWorker, campaignRefs, generateVideoPrompt, loadCampaign, type VideoLaunch, type WorkerJob } from "@/lib/campaign-worker";
 import { dataMode } from "@/lib/env";
 import { handle, HttpError } from "@/lib/http";
 
@@ -20,8 +20,25 @@ export const POST = handle(async (req: Request, ctx: Ctx) => {
   if (dataMode === "mock") throw new HttpError(503, "mock mode");
   const { id } = await ctx.params;
   const { sb, user } = await requireUser();
-  const b = (await req.json().catch(() => ({}))) as { dry_run?: unknown; estimate?: unknown; regenerate_prompt?: unknown };
+  const b = (await req.json().catch(() => ({}))) as { dry_run?: unknown; estimate?: unknown; regenerate_prompt?: unknown; recover?: unknown };
   const c = await loadCampaign(sb, id);
+
+  // Recuperare: video-ul e deja generat la Higgsfield (request_id), doar salvarea a eșuat. Fără cost nou.
+  if (b.recover === true) {
+    const r0 = (c.result ?? {}) as Record<string, unknown>;
+    let requestId = typeof r0.request_id === "string" ? r0.request_id : null;
+    if (!requestId && typeof r0.job_id === "string") {
+      const j = await callWorker<WorkerJob>(`/jobs/${r0.job_id}`, undefined, 15_000).catch(() => null);
+      requestId = j?.request_id ?? null;
+    }
+    if (!requestId) throw new HttpError(409, "nu există un video generat de recuperat (lipsește request_id)");
+    const outputKey = `${user.id}/campaigns/${id}/output/kling_${Date.now()}.mp4`;
+    const rec = await callWorker<{ job_id: string }>("/campaign-video/recover", { campaign_id: id, request_id: requestId, output_key: outputKey });
+    const result = { ...r0, job_id: rec.job_id, request_id: requestId, output_key: outputKey, error: null, recovering: true, started_at: new Date().toISOString() };
+    const { error } = await sb.from("campaigns").update({ status: "GENERATING", result }).eq("id", id);
+    if (error) throw error;
+    return NextResponse.json({ recovered: true, job_id: rec.job_id });
+  }
   if (c.status === "GENERATING" && b.dry_run !== true) throw new HttpError(409, "video already generating");
 
   let promptGenerated = false;

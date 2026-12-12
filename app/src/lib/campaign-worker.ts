@@ -123,6 +123,7 @@ export type VideoLaunch = {
 };
 
 export type WorkerJob = {
+  // request_id e pus de worker încă de la trimitere (on_status), deci există și dacă jobul eșuează la salvare
   status: "running" | "done" | "failed";
   hf_status?: string;
   request_id?: string;

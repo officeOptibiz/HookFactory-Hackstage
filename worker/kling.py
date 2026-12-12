@@ -139,13 +139,27 @@ def generate(body, out, timeout=2400, on_status=None):
         raise RuntimeError(f"Higgsfield {r.status_code}: {r.text[:400]}")
     sub = r.json()
     rid = sub.get("request_id")
-    status_url = sub.get("status_url") or f"{HF_API}/requests/{rid}/status"
     if on_status:
         on_status({"request_id": rid, "hf_status": sub.get("status", "queued")})
+    res = fetch(rid, out, timeout=timeout, on_status=on_status, status_url=sub.get("status_url"), t0=t0)
+    return res
+
+
+def fetch(rid, out, timeout=2400, on_status=None, status_url=None, t0=None):
+    """Așteaptă (sau găsește deja gata) request-ul `rid` și descarcă mp4-ul în `out`. Fără cost nou:
+    servește și la recuperarea unui video deja generat (Higgsfield îl păstrează 7 zile)."""
+    if not available():
+        raise RuntimeError("worker-ul nu are HIGGSFIELD_KEY")
+    h = _headers()
+    t0 = t0 or time.time()
+    status_url = status_url or f"{HF_API}/requests/{rid}/status"
+    first = True
     while True:
         if time.time() - t0 > timeout:
             raise RuntimeError(f"Kling: timp depășit ({timeout} s), request {rid}")
-        time.sleep(8)
+        if not first:
+            time.sleep(8)
+        first = False
         try:
             s = requests.get(status_url, headers=h, timeout=30)
         except requests.RequestException:

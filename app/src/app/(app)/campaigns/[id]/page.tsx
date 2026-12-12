@@ -31,7 +31,7 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
       <div className="cmp-layout">
         <div className="stack" style={{ gap: 16 }}>
           <Suspense>
-            <CampaignVideoPanel id={c.id} status={c.status} error={error} videoUrl={outputs[0]?.url ?? null} />
+            <CampaignVideoPanel id={c.id} status={c.status} error={error} videoUrl={outputs[0]?.url ?? null} canRecover={typeof c.result?.request_id === "string" || typeof c.result?.job_id === "string"} />
           </Suspense>
           <VideoPromptPanel key={c.video_prompt_at ?? "none"} id={c.id} brief={c.prompt} initial={c.video_prompt} initialMeta={c.video_prompt_meta} />
           <section className="card stack">
