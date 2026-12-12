@@ -20,6 +20,9 @@ export const POST = handle(async (req: Request) => {
   const { data, error } = await sb.rpc("create_magic_link", { p_track_id: body.track_id, p_recipient: body.recipient, p_ttl_minutes: ttl });
   if (error) throw error;
   const { token, expires_at } = data as { token: string; expires_at: string };
-  const origin = env.appBaseUrl || new URL(req.url).origin;
+  // Behind Railway's proxy req.url is http://localhost:8080: prefer the public host.
+  const fwdHost = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
+  const fwdProto = req.headers.get("x-forwarded-proto") ?? "https";
+  const origin = env.appBaseUrl || (fwdHost && !fwdHost.startsWith("localhost") ? `${fwdProto.split(",")[0]}://${fwdHost}` : new URL(req.url).origin);
   return NextResponse.json({ url: `${origin.replace(/\/$/, "")}/a/${token}`, expires_at }, { status: 201 });
 });
