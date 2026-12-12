@@ -69,11 +69,11 @@
 - [x] De confirmat că migrarea `remove_demo` a șters și clipurile demo `clp_demo01–03` (nu au fișier video).
 
 **Noi de la A (12 dec., ~15:45)**
-- [ ] **Stil per clip**: worker-ul acceptă `style` opțional în `/render` (versuri da/nu, mărime text, culori, font, poziție, bară de progres, zoom) — tabelul în `worker/README.md`. În app: câteva opțiuni la randare / re-randare (ex. „fără versuri”, „text mare”, culoare) + coloană `style jsonb` pe `clips`, ca re-randarea să păstreze setările.
-- [ ] **POV implicit fără versuri** (doar caseta POV) — de știut la demo.
+- [x] **Stil per clip** *(B, gata: pe pagina piesei „Aspect text la randare” — versuri pe cuvânt / frază / fără, text mare / mic, culoare, font, poziție, bară, zoom, titlu; `clips.style jsonb`; re-randarea fără alegere nouă păstrează stilul ultimei randări a conceptului)*: worker-ul acceptă `style` opțional în `/render` (versuri da/nu, mărime text, culori, font, poziție, bară de progres, zoom) — tabelul în `worker/README.md`. În app: câteva opțiuni la randare / re-randare (ex. „fără versuri”, „text mare”, culoare) + coloană `style jsonb` pe `clips`, ca re-randarea să păstreze setările.
+- [x] **POV implicit fără versuri** (doar caseta POV) — de știut la demo.
 - [ ] Hook-urile pot avea acum până la ~26 s (refrenul nu mai e tăiat la jumătatea versului) — piesele analizate înainte trebuie re-analizate.
 - [x] **A**: `POST /revise` — comentariu → modificări (concept / template / stil / tăiere) → randare nouă. Detalii în `worker/README.md`.
-- [ ] **B**: buton „Refă cu comentariul” (la Respinge / Aprobă cu comentariu, și pe pagina de telefon) → `POST /revise` cu datele clipului + `track_words` din analiză → clip nou în `PENDING_APPROVAL`, legat de cel vechi (`revision_of`); `revision.summary` în jurnal; dacă `changed: false`, se afișează `unsupported`. DB: `clips.revision_of`, `clips.feedback`, `clips.style jsonb`.
+- [x] **B** *(gata: buton pe birou și pe telefon; `POST /api/clips/:id/revise` → `start_revision` / `finish_revision` în DB; clipul nou intră în coadă cu legătura la cel vechi; rezumatul apare în jurnal ca „REVIZIE AI”; la `changed: false` se arată ce nu se poate și nu rămâne niciun clip)*: buton „Refă cu comentariul” (la Respinge / Aprobă cu comentariu, și pe pagina de telefon) → `POST /revise` cu datele clipului + `track_words` din analiză → clip nou în `PENDING_APPROVAL`, legat de cel vechi (`revision_of`); `revision.summary` în jurnal; dacă `changed: false`, se afișează `unsupported`. DB: `clips.revision_of`, `clips.feedback`, `clips.style jsonb`.
 - [ ] Serviciul app e în US West, Supabase în EU → mutat app-ul în EU West (Railway → Settings → Region) = pagini mai rapide.
 
 - [x] **A**: `POST /watermark` + `POST /detect` (watermark audio per destinatar, rezistă la MP3/AAC și fragmente de 10–15 s). Detalii în `worker/README.md`.

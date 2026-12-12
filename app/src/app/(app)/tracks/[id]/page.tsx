@@ -8,6 +8,7 @@ import { getTrackClips, getWorkspace } from "@/lib/data";
 import { HookExplorer } from "./HookExplorer";
 import { AssetsPanel } from "./AssetsPanel";
 import { RenderButton } from "./RenderButton";
+import { StylePicker } from "./StylePicker";
 import { TrackActions } from "./TrackActions";
 
 type Props = { params: Promise<{ id: string }> };
@@ -52,6 +53,8 @@ export default async function WorkspacePage({ params }: Props) {
         <span className="pill mono">link semnat expiră în {ws.linkExpires}</span>
         {ws.bpm ? <span className="pill">{ws.duration} · {ws.bpm} BPM</span> : null}
       </div>
+
+      {ws.owned && ws.status === "ANALYZED" && ws.concepts.length ? <StylePicker trackId={ws.trackId} /> : null}
 
       <section aria-label="Pipeline" className="grid-6">
         {ws.steps.map((s) => (

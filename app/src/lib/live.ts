@@ -4,6 +4,7 @@
  */
 import type { ClipTile, Concept, Hook, JournalRow, MobileReview, ReviewItem, ReviewState, TrackRow, Workspace } from "./view";
 import { C } from "./view";
+import { cleanStyle, styleLabel } from "./style";
 import { defaultDescription, defaultYoutubeTitle, normalizeTags } from "./caption";
 import { env } from "./env";
 import { supabaseServer } from "./supabase/server";
@@ -223,6 +224,7 @@ export async function getWorkspace(trackId: string): Promise<WorkspaceView | nul
 type ClipRow = {
   id: string; track_id: string; storage_key?: string | null; segment_id: string; template: string; status: ClipStatus; duration_s: number | null;
   render_ms: number | null; created_at: string; updated_at?: string;
+  style?: unknown; revision_of?: string | null; feedback?: string | null;
   concepts: { on_screen_text: string; description: string; hashtags: string[] } | null;
   tracks?: { title: string; analysis: Analysis | null } | null;
 };
@@ -314,6 +316,9 @@ function toReviewItem(r: ClipRow, segs: Segment[]): ReviewItem {
     tags: (r.concepts?.hashtags ?? []).join(" "),
     state: STATE[r.status] ?? "pending",
     video: r.storage_key ? `/api/clips/${r.id}/video` : undefined,
+    revisionOf: r.revision_of ?? null,
+    feedback: r.feedback ?? null,
+    look: styleLabel(cleanStyle(r.style)) || (r.template === "pov" ? "POV implicit: fără versuri, doar caseta POV" : ""),
   };
 }
 
@@ -321,7 +326,7 @@ export async function getReviewQueue() {
   const sb = await db();
   const { data, error } = await sb
     .from("clips")
-    .select("id,track_id,storage_key,segment_id,template,status,duration_s,render_ms,created_at,concepts(on_screen_text,description,hashtags),tracks(title,analysis)")
+    .select("id,track_id,storage_key,segment_id,template,status,duration_s,render_ms,created_at,style,revision_of,feedback,concepts(on_screen_text,description,hashtags),tracks(title,analysis)")
     .in("status", ["PENDING_APPROVAL", "APPROVED", "REJECTED"])
     .order("created_at", { ascending: false })
     .limit(100);
@@ -370,18 +375,19 @@ export async function getJournal() {
   const entries: (JournalRow & { at: string })[] = [
     ...((logs ?? []) as unknown as LogRow[]).map((l) => {
       const a =
-        l.action === "STATUS_CHANGE" && l.to_status === "RENDERING" ? { action: "RANDARE", tone: "pill-cyan" }
+        l.actor === "revizie AI" ? { action: "REVIZIE AI", tone: "pill-cyan" }
+        : l.action === "STATUS_CHANGE" && l.to_status === "RENDERING" ? { action: "RANDARE", tone: "pill-cyan" }
         : l.action === "STATUS_CHANGE" && l.from_status === "RENDERING" && l.to_status === "PENDING_APPROVAL" ? { action: "RENDERED", tone: "pill-cyan" }
         : l.action === "STATUS_CHANGE" && l.from_status === "RENDERING" ? { action: "RANDARE EȘUATĂ", tone: "pill-red" }
         : LOG_ACTION[l.action] ?? { action: l.action, tone: "pill-grey" };
       const h = l.clips ? hookLabel(segmentsOf(l.clips.tracks?.analysis ?? null), l.clips.segment_id) : null;
-      const system = l.actor === "worker";
+      const system = l.actor === "worker" || l.actor === "revizie AI";
       const byLink = !system && !l.actor.includes("@");
       return {
         at: l.created_at,
         time: hms(l.created_at),
         who: l.actor,
-        role: system ? "worker" : byLink ? "magic link" : "cont",
+        role: l.actor === "revizie AI" ? "AI" : system ? "worker" : byLink ? "magic link" : "cont",
         action: a.action,
         tone: a.tone,
         kind: (system || a.action === "RANDARE" ? "system" : "approval") as JournalRow["kind"],

@@ -37,3 +37,13 @@ export function sendDecision(input: { clipId: string; state: ReviewState; commen
     },
   });
 }
+
+export type RevisionResult = { changed: boolean; clip_id: string | null; summary: string | null; unsupported: string[] };
+
+/** "Refă cu comentariul": worker /revise renders a new version of the clip (~20-30 s). */
+export function sendRevision(input: { clipId: string; feedback: string; token?: string }) {
+  return api<RevisionResult>(`/api/clips/${input.clipId}/revise`, {
+    method: "POST",
+    json: { feedback: input.feedback, ...(input.token ? { token: input.token } : {}) },
+  });
+}

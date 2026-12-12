@@ -3,6 +3,7 @@ import { requireUser } from "@/lib/auth";
 import { dataMode, env } from "@/lib/env";
 import { handle, HttpError } from "@/lib/http";
 import { STALE_RENDER_MS } from "@/lib/live";
+import { cleanStyle, type ClipStyle } from "@/lib/style";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 900;
@@ -18,7 +19,7 @@ type ConceptRow = {
 const MAX_PER_CALL = 9;
 
 /**
- * POST { concept_ids?: string[], subtitles?: "word" | "phrase" } -> 202 { clips: [...] }
+ * POST { concept_ids?: string[], subtitles?: "word" | "phrase", style?: ClipStyle } -> 202 { clips: [...] }
  * Without concept_ids: every concept of the track. For each concept, start_render()
  * opens a clip in RENDERING; after the response the app calls the worker's POST /render
  * one clip at a time (contracts/README.md) and records the result with finish_render().
@@ -29,7 +30,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   if (!env.workerUrl || !env.workerToken) throw new HttpError(503, "worker not configured (WORKER_URL / WORKER_TOKEN)");
   const { id } = await ctx.params;
   const { sb, user } = await requireUser();
-  const body = (await req.json().catch(() => ({}))) as { concept_ids?: unknown; subtitles?: unknown };
+  const body = (await req.json().catch(() => ({}))) as { concept_ids?: unknown; subtitles?: unknown; style?: unknown };
   const subtitles = body.subtitles === "phrase" ? "phrase" : "word";
 
   const { data: t } = await sb.from("tracks").select("id,owner_id,status,storage_key,analysis").eq("id", id).maybeSingle();
@@ -51,15 +52,26 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   if (cErr) throw cErr;
   if (!concepts?.length) throw new HttpError(404, "no concepts to render");
 
+  // Look: the one sent with the request (also {} = template defaults), otherwise each
+  // concept keeps the style of its last render, so a re-render looks the same.
+  const explicit = body.style !== undefined;
+  const picked = explicit ? cleanStyle(body.style) : null;
+  const lastStyle = new Map<string, ClipStyle | null>();
+  if (!explicit) {
+    const { data: prev } = await sb.from("clips").select("concept_id,style").eq("track_id", id).is("revision_of", null).order("created_at", { ascending: false });
+    for (const p of prev ?? []) if (!lastStyle.has(p.concept_id)) lastStyle.set(p.concept_id, cleanStyle(p.style));
+  }
+
   // Open the clips first, so the UI shows them in RENDERING right away.
-  const jobs: { clipId: string; concept: ConceptRow }[] = [];
+  const jobs: { clipId: string; concept: ConceptRow; style: ClipStyle | null }[] = [];
   for (const c of (concepts as ConceptRow[]).slice(0, MAX_PER_CALL)) {
-    const { data, error } = await sb.rpc("start_render", { p_track_id: id, p_concept_id: c.id, p_subtitles: subtitles });
+    const style = explicit ? picked : lastStyle.get(c.id) ?? null;
+    const { data, error } = await sb.rpc("start_render", { p_track_id: id, p_concept_id: c.id, p_subtitles: subtitles, p_style: style });
     if (error) {
       if (error.code === "22023") continue; // already rendering
       throw error;
     }
-    jobs.push({ clipId: (data as { clip_id: string }).clip_id, concept: c });
+    jobs.push({ clipId: (data as { clip_id: string }).clip_id, concept: c, style });
   }
   if (!jobs.length) throw new HttpError(409, "these concepts are already rendering");
 
@@ -75,7 +87,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
       if (data?.signedUrl) assetUrls.push(data.signedUrl);
     }
 
-    for (const { clipId, concept } of jobs) {
+    for (const { clipId, concept, style } of jobs) {
       try {
         if (!audio?.signedUrl) throw new Error("audio file missing in storage");
         const seg = (analysis.segments ?? []).find((s) => s.id === concept.segment_id);
@@ -95,6 +107,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
             concept,
             asset_urls: assetUrls,
             subtitles,
+            ...(style ? { style } : {}),
           }),
           signal: AbortSignal.timeout(5 * 60 * 1000),
         });

@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import { ClipVideo } from "@/components/ClipVideo";
+import { ReviseButton } from "@/components/ReviseButton";
 import { ShareLink } from "@/components/ShareLink";
 import { PageHead, Tile } from "@/components/ui";
 import { sendDecision } from "@/lib/client-api";
@@ -17,7 +19,10 @@ const STATE: Record<ReviewState, { label: string; cls: string }> = {
 type QueueTrack = { id: string; title: string; pending: number };
 
 export function ApprovalDesk({ tracks, initial }: { tracks: QueueTrack[]; initial: ReviewItem[] }) {
+  const router = useRouter();
   const [items, setItems] = useState(initial);
+  // A revision adds a clip server-side: take the fresh queue after router.refresh().
+  useEffect(() => setItems(initial), [initial]);
   // The queue is per track: the jury link covers one track, so the desk shows one track at a time.
   const [trackId, setTrackId] = useState<string | null>(() => tracks.find((t) => t.pending > 0)?.id ?? tracks[0]?.id ?? null);
   const shown = items.filter((i) => i.trackId === trackId);
@@ -35,7 +40,7 @@ export function ApprovalDesk({ tracks, initial }: { tracks: QueueTrack[]; initia
     setItems((xs) => xs.map((x) => (x.clipId === id ? { ...x, state: next } : x)));
     try {
       await sendDecision({ clipId: id, state: next, comment });
-      setComment("");
+      // comment kept: "Refă cu comentariul" can still use it after Respinge / Aprobă
     } catch (e) {
       setItems((xs) => xs.map((x) => (x.clipId === id ? { ...x, state: prev } : x)));
       setError(e instanceof Error ? e.message : "Nu s-a putut salva decizia");
@@ -72,7 +77,7 @@ export function ApprovalDesk({ tracks, initial }: { tracks: QueueTrack[]; initia
       <div className="approve-layout">
         <section aria-label="Coadă" className="queue stack-sm">
           {shown.map((q) => (
-            <button key={q.clipId} type="button" className="queue-item" aria-pressed={q.clipId === cur.clipId} onClick={() => { setSelId(q.clipId); setError(null); }}>
+            <button key={q.clipId} type="button" className="queue-item" aria-pressed={q.clipId === cur.clipId} onClick={() => { setSelId(q.clipId); setError(null); setComment(""); }}>
               <span className="queue-thumb" style={{ background: q.thumb }} />
               <span className="stack-sm" style={{ gap: 4, minWidth: 0 }}>
                 <span style={{ fontSize: 14, fontWeight: 500 }}>{q.title}</span>
@@ -105,16 +110,16 @@ export function ApprovalDesk({ tracks, initial }: { tracks: QueueTrack[]; initia
           </div>
 
           <div className="card stack" style={{ padding: 20, gap: 12 }}>
-            <div className="label">Comentarii</div>
-            <div className="row" style={{ gap: 10, alignItems: "flex-start" }}>
-              <span className="avatar" style={{ width: 28, height: 28, background: "#3A2218", color: "#FFC6A8", fontSize: 11 }}>IR</span>
+            <div className="label">Comentariu</div>
+            {cur.revisionOf ? (
               <div style={{ fontSize: 13, lineHeight: 1.5, color: "var(--fg-2)" }}>
-                <span style={{ fontWeight: 600 }}>Ioana R.</span> <span style={{ color: "var(--muted-2)" }}>· manager</span><br />
-                Primul vers intră perfect pe beat. Ok din partea mea.
+                Versiune refăcută din <span className="mono">{cur.revisionOf}</span> după comentariul „{cur.feedback}”.
+                {cur.revisionNote ? <div className="c-muted">{cur.revisionNote}</div> : null}
               </div>
-            </div>
+            ) : null}
+            {cur.look ? <div className="c-muted" style={{ fontSize: 12 }}>Aspect: {cur.look}</div> : null}
             <label htmlFor="cm2" className="sr-only">Comentariu</label>
-            <textarea id="cm2" rows={2} className="textarea" placeholder="Scrie un comentariu…" value={comment} onChange={(e) => setComment(e.target.value)} />
+            <textarea id="cm2" rows={2} className="textarea" placeholder="ex: text mai mare, fără versuri, scoate ultimul vers…" value={comment} onChange={(e) => setComment(e.target.value)} />
           </div>
 
           {cur.state === "pending" ? (
@@ -130,6 +135,8 @@ export function ApprovalDesk({ tracks, initial }: { tracks: QueueTrack[]; initia
               <button type="button" className="btn btn-sm" style={{ height: 40 }} onClick={() => decide("pending")}>Anulează</button>
             </div>
           )}
+          <ReviseButton key={cur.clipId} clipId={cur.clipId} feedback={comment} className="btn btn-lg" style={{ width: "100%" }}
+            onDone={(r) => { if (r.changed) { setComment(""); router.refresh(); } }} />
           {error ? <div role="alert" className="c-red" style={{ fontSize: 13 }}>{error}</div> : null}
           <div style={{ fontSize: 12, color: "var(--muted-2)" }}>
             Decizia intră în <Link href="/journal">jurnalul de aprobări</Link>, cu ora, persoana și link-ul folosit.

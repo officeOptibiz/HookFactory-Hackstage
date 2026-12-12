@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Logo } from "@/components/Icon";
 import { ClipVideo } from "@/components/ClipVideo";
+import { ReviseButton } from "@/components/ReviseButton";
 import { sendDecision } from "@/lib/client-api";
 import type { MobileReview, ReviewState } from "@/lib/view";
 
@@ -53,12 +54,13 @@ export function MobileApprove({ token, review }: { token: string; review: Mobile
 
       {s === "pending" ? (
         <>
-          <label htmlFor="cm" className="c-muted" style={{ fontSize: 12, marginBottom: -8 }}>Comentariu (opțional)</label>
-          <textarea id="cm" rows={2} className="textarea" style={{ background: "var(--card)" }} placeholder="ex: scoate ultimul vers" value={comment} onChange={(e) => setComment(e.target.value)} />
+          <label htmlFor="cm" className="c-muted" style={{ fontSize: 12, marginBottom: -8 }}>Comentariu (opțional · cu el poți cere o versiune refăcută)</label>
+          <textarea id="cm" rows={2} className="textarea" style={{ background: "var(--card)" }} placeholder="ex: scoate ultimul vers, text mai mare, fără versuri" value={comment} onChange={(e) => setComment(e.target.value)} />
           <div className="row" style={{ gap: 10, marginTop: "auto" }}>
             <button type="button" className="btn btn-lg btn-danger" style={{ flex: 1 }} onClick={() => decide("rejected")}>Respinge</button>
             <button type="button" className="btn btn-lg btn-primary" style={{ flex: 1.4 }} onClick={() => decide("approved")}>Aprobă</button>
           </div>
+          <ReviseButton clipId={review.clipId} feedback={comment} token={token} className="btn btn-lg" style={{ width: "100%" }} />
         </>
       ) : (
         <div className={`stack-sm ${ok ? "decision-ok" : "decision-no"}`} style={{ marginTop: "auto", padding: 16, borderRadius: 14, gap: 6 }}>
@@ -74,6 +76,9 @@ export function MobileApprove({ token, review }: { token: string; review: Mobile
               <button type="button" className="btn btn-sm btn-primary" style={{ height: 44 }} onClick={() => window.location.reload()}>Următorul clip →</button>
             ) : null}
           </div>
+          {comment.trim().length >= 2 ? (
+            <ReviseButton clipId={review.clipId} feedback={comment} token={token} className="btn btn-sm" style={{ height: 44, width: "100%" }} />
+          ) : null}
         </div>
       )}
       {error ? <div role="alert" className="c-red" style={{ fontSize: 13 }}>{error}</div> : null}

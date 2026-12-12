@@ -27,6 +27,10 @@ export type ReviewState = "pending" | "approved" | "rejected";
 export type ReviewItem = {
   clipId: string; trackId: string; track: string; title: string; hook: string; range: string; kind: string; thumb: string; wm: string;
   overlay: string; desc: string; tags: string; duration: string; state: ReviewState; video?: string;
+  /** set when this clip was re-rendered from a comment ("Refă cu comentariul") */
+  revisionOf?: string | null; feedback?: string | null; revisionNote?: string | null;
+  /** human label of clips.style, e.g. "fără versuri · text mare" */
+  look?: string;
 };
 export type JournalKind = "approval" | "link" | "security" | "system";
 export type JournalRow = { time: string; who: string; role: string; action: string; tone: string; kind: JournalKind; target: string; link: string; device: string };

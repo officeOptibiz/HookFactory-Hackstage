@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { getPickedStyle } from "@/lib/style-store";
 
 /**
  * POST /api/tracks/:id/render for one concept (conceptId) or all of them.
@@ -28,7 +29,11 @@ export function RenderButton({
       const res = await fetch(`/api/tracks/${trackId}/render`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(conceptId ? { concept_ids: [conceptId] } : {}),
+        body: JSON.stringify({
+          ...(conceptId ? { concept_ids: [conceptId] } : {}),
+          // look picked in "Aspect text" on this page; untouched = keep each concept's last style
+          ...(getPickedStyle(trackId) !== undefined ? { style: getPickedStyle(trackId) } : {}),
+        }),
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.error || res.statusText);
