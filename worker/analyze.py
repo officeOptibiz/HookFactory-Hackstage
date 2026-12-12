@@ -83,6 +83,38 @@ def candidate_windows(beat_times, duration):
     return out
 
 
+END_GAP = 1.0      # pauză (s) după care considerăm că fraza cântată s-a încheiat
+MAX_EXTEND = 6.0   # cât poate fi prelungit un hook ca să nu taie versul
+TAIL = 0.5         # aer după ultimul cuvânt, pentru fade
+
+
+def natural_end(start, end, words, beat_times, duration):
+    """Mută finalul hook-ului la sfârșitul frazei cântate, ca să nu se oprească în mijlocul versului.
+
+    Dacă la final încă se cântă (ultimul cuvânt se termină aproape de final și următorul începe imediat),
+    prelungim până la prima pauză >= END_GAP (cel mult MAX_EXTEND s), apoi până la primul beat de după
+    ultimul cuvânt + TAIL. Altfel păstrăm finalul (deja e într-o pauză).
+    """
+    inside = [w for w in words if start <= w["start_s"] < end]
+    if not inside:
+        return end
+    k = words.index(inside[-1])
+    last = words[k]
+    nxt = words[k + 1] if k + 1 < len(words) else None
+    singing = last["end_s"] > end - 0.3 or (nxt is not None and nxt["start_s"] < end + 0.6)
+    if not singing:
+        return end
+    stop = last["end_s"]
+    while k + 1 < len(words) and words[k + 1]["start_s"] - words[k]["end_s"] < END_GAP:
+        k += 1
+        if words[k]["end_s"] > end + MAX_EXTEND:
+            return end          # fraza continuă prea mult: păstrăm fereastra inițială
+        stop = words[k]["end_s"]
+    after = beat_times[beat_times >= stop + TAIL]
+    new_end = float(after[0]) if len(after) and after[0] <= stop + 1.5 else stop + TAIL
+    return round(min(max(end, new_end), duration), 3)
+
+
 def _tokens(words, start, end):
     return {"".join(ch for ch in w["w"].lower() if ch.isalnum())
             for w in words if w["start_s"] >= start and w["end_s"] <= end} - {""}
@@ -320,6 +352,7 @@ def analyze(path, track_id="trk_local", provider=None, vocals_path=None, use_llm
     rows = score_windows(candidate_windows(beat_times, duration), energy, repetition, words)
     pool = candidates_by_kind(rows, bool(words))
     for c in pool:
+        c["end_s"] = natural_end(c["start_s"], c["end_s"], words, beat_times, duration)
         c["words"] = [w for w in words if w["start_s"] >= c["start_s"] and w["end_s"] <= c["end_s"]]
         c["lyrics"] = " ".join(w["w"] for w in c["words"])
 
