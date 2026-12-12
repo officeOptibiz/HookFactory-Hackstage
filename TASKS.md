@@ -76,6 +76,9 @@
 - [ ] **B**: buton „Refă cu comentariul” (la Respinge / Aprobă cu comentariu, și pe pagina de telefon) → `POST /revise` cu datele clipului + `track_words` din analiză → clip nou în `PENDING_APPROVAL`, legat de cel vechi (`revision_of`); `revision.summary` în jurnal; dacă `changed: false`, se afișează `unsupported`. DB: `clips.revision_of`, `clips.feedback`, `clips.style jsonb`.
 - [ ] Serviciul app e în US West, Supabase în EU → mutat app-ul în EU West (Railway → Settings → Region) = pagini mai rapide.
 
+- [x] **A**: `POST /watermark` + `POST /detect` (watermark audio per destinatar, rezistă la MP3/AAC și fragmente de 10–15 s). Detalii în `worker/README.md`.
+- [ ] **B**: pagina Scurgeri pe date reale: buton „Trimite preview” (destinatar) → `/watermark` → rând în `watermarks` + link semnat; upload fișier găsit → `/detect` cu `candidates` = toate `message_bits` ale piesei → arată destinatarul.
+
 **Din plan**
 - [ ] Afișare `kind` (Refren / Drop / Strofă) și `reason` pe hook; hook-ul pe forma de undă
 - [ ] QR spre pagina de aprobare (pentru jurat, la demo)

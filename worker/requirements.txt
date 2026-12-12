@@ -17,3 +17,6 @@ boto3>=1.34   # upload în bucket (R2 / S3); fără S3_BUCKET clipurile rămân 
 
 # analiza videoclipului: tăieturi + detecția fețelor (YuNet, worker/models/) pentru decupaj 9:16 după artist
 opencv-python-headless
+
+scipy  # watermark audio (STFT)
+python-multipart  # upload fișier la /detect
