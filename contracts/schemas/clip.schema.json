@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "clip.schema.json",
+  "title": "Clip",
+  "description": "A rendered 9:16 clip and its lifecycle. Shared by worker (render result), app (DB row) and n8n.",
+  "type": "object",
+  "required": ["id", "track_id", "segment_id", "concept_id", "template", "status"],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "type": "string" },
+    "track_id": { "type": "string" },
+    "segment_id": { "type": "string" },
+    "concept_id": { "type": "string" },
+    "template": { "enum": ["karaoke", "pov", "beat_montage"] },
+    "status": { "enum": ["DRAFT", "RENDERING", "PENDING_APPROVAL", "APPROVED", "REJECTED", "SCHEDULED"] },
+    "storage_key": { "type": ["string", "null"], "description": "Object key in the private bucket. Never a public URL." },
+    "duration_s": { "type": ["number", "null"] },
+    "width": { "const": 1080 },
+    "height": { "const": 1920 },
+    "subtitles": { "enum": ["phrase", "word"] },
+    "ai_generated_background": { "type": "boolean", "description": "true if Veo background used -> AI label required, not sent via Buffer" },
+    "cost_usd": { "type": "number", "minimum": 0 },
+    "render_ms": { "type": ["integer", "null"] },
+    "buffer_post_id": { "type": ["string", "null"] },
+    "created_at": { "type": "string", "format": "date-time" },
+    "updated_at": { "type": "string", "format": "date-time" }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "track_id": "trk_demo01",
+  "llm_provider": "gemini",
+  "concepts": [
+    { "id": "con_1_1", "segment_id": "seg_1", "template": "karaoke", "on_screen_text": "Cântă refrenul cu noi 🎤", "description": "Versurile refrenului pe ecran, cuvânt cu cuvânt.", "hashtags": ["#newmusic", "#singalong", "#karaoke"], "creator_brief": "Filmează-te cântând refrenul în mașină; folosește sunetul oficial." },
+    { "id": "con_1_2", "segment_id": "seg_1", "template": "pov", "on_screen_text": "POV: e 2 noaptea și nu vrei să se termine seara", "description": "Text POV peste hook, cadre de noapte din oraș.", "hashtags": ["#pov", "#nightout", "#newmusic"] },
+    { "id": "con_1_3", "segment_id": "seg_1", "template": "beat_montage", "on_screen_text": "Light it up ⚡", "description": "Montaj rapid cu pozele artistului, tăiat pe beat.", "hashtags": ["#behindthescenes", "#newmusic"] },
+    { "id": "con_2_1", "segment_id": "seg_2", "template": "pov", "on_screen_text": "POV: orașul te strigă pe nume", "description": "Build-up cu text care apare pe fiecare 'hold on'.", "hashtags": ["#pov", "#citylights"] },
+    { "id": "con_3_1", "segment_id": "seg_3", "template": "beat_montage", "on_screen_text": "Încă treaz.", "description": "Intro lent, poze alb-negru pe beat.", "hashtags": ["#aesthetic", "#newmusic"] }
+  ]
+}

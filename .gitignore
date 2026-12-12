@@ -1,0 +1,38 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# media (never commit audio/video)
+*.mp3
+*.wav
+*.flac
+*.m4a
+*.aac
+*.ogg
+*.mp4
+*.mov
+*.webm
+*.mkv
+media/
+tmp/
+out/
+
+# node
+node_modules/
+.next/
+dist/
+build/
+
+# python
+venv/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+pretrained_models/
+
+# os / editor
+.DS_Store
+.idea/
+.vscode/

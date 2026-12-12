@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "concepts.schema.json",
+  "title": "Concepts",
+  "description": "LLM output: 3 concepts per hook segment. Worker validates and retries on invalid JSON.",
+  "type": "object",
+  "required": ["track_id", "concepts"],
+  "additionalProperties": false,
+  "properties": {
+    "track_id": { "type": "string" },
+    "llm_provider": { "type": "string" },
+    "concepts": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "segment_id", "template", "on_screen_text", "description", "hashtags"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^con_[0-9]+_[0-9]+$" },
+          "segment_id": { "type": "string", "pattern": "^seg_[0-9]+$" },
+          "template": { "enum": ["karaoke", "pov", "beat_montage"] },
+          "on_screen_text": { "type": "string", "maxLength": 120 },
+          "description": { "type": "string", "maxLength": 500, "description": "Post caption / idea for the clip." },
+          "hashtags": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 8,
+            "items": { "type": "string", "pattern": "^#[^\\s#]+$" }
+          },
+          "creator_brief": { "type": "string", "maxLength": 600, "description": "Optional brief for real creators / fans using the same hook." }
+        }
+      }
+    }
+  }
+}
