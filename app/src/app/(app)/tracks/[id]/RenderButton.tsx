@@ -9,9 +9,9 @@ import { useState } from "react";
  * (also after a refresh); once clips exist, rendering again asks for confirmation.
  */
 export function RenderButton({
-  trackId, conceptId, label, className = "btn btn-sm", state = "none", busyLabel = "În randare…",
+  trackId, conceptId, label, className = "btn btn-sm", state = "none", busyLabel = "În randare…", icon,
 }: {
-  trackId: string; conceptId?: string; label: string; className?: string;
+  trackId: string; conceptId?: string; label: string; className?: string; icon?: React.ReactNode;
   state?: "none" | "rendering" | "done"; busyLabel?: string;
 }) {
   const router = useRouter();
@@ -48,7 +48,7 @@ export function RenderButton({
   return (
     <span className="row" style={{ gap: 8 }}>
       <button type="button" className={className} disabled={locked} aria-busy={locked} onClick={go}>
-        {locked ? <span className="spin" aria-hidden="true" /> : null}
+        {locked ? <span className="spin" aria-hidden="true" /> : icon ?? null}
         {text}
       </button>
       {err ? <span role="alert" className="c-red" style={{ fontSize: 12 }}>{err}</span> : null}

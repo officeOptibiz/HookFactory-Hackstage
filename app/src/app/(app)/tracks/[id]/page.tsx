@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Icon, REDO_PATH, SEND_PATH, SPARK_PATH } from "@/components/Icon";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AutoRefresh, ClipGrid } from "@/components/ClipGrid";
@@ -38,32 +39,31 @@ export default async function WorkspacePage({ params }: Props) {
   return (
     <div className="stack main-narrow" style={{ gap: 24 }}>
       <PageHead crumb={ws.crumb} title={ws.title} xl>
-        <ShareLink trackId={ws.trackId} />
-        {ws.owned ? <TrackActions trackId={ws.trackId} status={ws.status} rendering={ws.rendering > 0} /> : null}
         {ws.owned && ws.status === "ANALYZED" && ws.hooks.length && ws.concepts.length ? (
           <>
             <RenderLauncher
               preset={{ kind: "all" }}
-              label="Randează…"
+              label={<><Icon d={SPARK_PATH} size={16} />Randează…</>}
               busyLabel={ws.aiGenerating ? `Se generează cadrele AI… (${ws.aiGenerating} ${ws.aiGenerating === 1 ? "clip" : "clipuri"}, câteva minute)` : `În randare · ${ws.rendering} rămase`}
               state={ws.rendering > 0 ? "rendering" : "none"}
-              className="btn btn-primary"
+              className="btn btn-primary btn-glow"
             />
             {ws.rendered > 0 && ws.rendering === 0 ? (
               <RenderButton
                 trackId={ws.trackId}
                 label={`Re-randează ${Math.min(ws.concepts.filter((c) => !c.trend).length, 9)} (același aspect)`}
                 state="done"
-                className="btn"
+                className="btn btn-cyan"
+                icon={<Icon d={REDO_PATH} size={16} />}
               />
             ) : null}
           </>
         ) : null}
+        <ShareLink trackId={ws.trackId} className="btn btn-violet" label={<><Icon d={SEND_PATH} size={16} />Trimite spre aprobare</>} />
+        {ws.owned ? <TrackActions trackId={ws.trackId} status={ws.status} rendering={ws.rendering > 0} /> : null}
       </PageHead>
       <div className="wrap" style={{ gap: 8, marginTop: -12 }}>
         <ReleaseToggle trackId={ws.trackId} released={ws.released} owned={ws.owned} />
-        <span className="pill">Stocare privată · Supabase</span>
-        <span className="pill mono">link semnat expiră în {ws.linkExpires}</span>
         {ws.bpm ? <span className="pill">{ws.duration} · {ws.bpm} BPM</span> : null}
       </div>
 

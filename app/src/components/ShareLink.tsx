@@ -7,7 +7,7 @@ import { QrCode, QrOverlay } from "./QrCode";
  * Creates an expiring magic link for a track (POST /api/magic-links) and shows it
  * once, with copy. The token is not stored anywhere readable afterwards.
  */
-export function ShareLink({ trackId, label = "Trimite spre aprobare", className = "btn" }: { trackId: string | null; label?: string; className?: string }) {
+export function ShareLink({ trackId, label = "Trimite spre aprobare", className = "btn" }: { trackId: string | null; label?: React.ReactNode; className?: string }) {
   const [open, setOpen] = useState(false);
   const [recipient, setRecipient] = useState("");
   const [url, setUrl] = useState<string | null>(null);

@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { Icon, TRASH_PATH } from "@/components/Icon";
 import { useState } from "react";
 
 /** Start analysis / delete, for the owner of a live track. */
@@ -35,7 +36,7 @@ export function TrackActions({ trackId, status, rendering = false }: { trackId: 
       {status === "ANALYZING" ? <button type="button" className="btn" disabled aria-busy="true"><span className="spin" aria-hidden="true" />Analiză în curs…</button> : null}
       <button
         type="button"
-        className="btn btn-danger"
+        className="btn btn-ghost-danger"
         disabled={busy || rendering || status === "ANALYZING"}
         title={rendering || status === "ANALYZING" ? "Așteaptă să se termine procesarea" : undefined}
         onClick={async () => {
@@ -43,6 +44,7 @@ export function TrackActions({ trackId, status, rendering = false }: { trackId: 
           if (await call(`/api/tracks/${trackId}`, "DELETE")) { router.push("/tracks"); router.refresh(); }
         }}
       >
+        <Icon d={TRASH_PATH} size={16} />
         Șterge
       </button>
       {err ? <span role="alert" className="c-red" style={{ fontSize: 13 }}>{err}</span> : null}
