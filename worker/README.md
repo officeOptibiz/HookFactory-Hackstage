@@ -249,3 +249,28 @@ Fără `segments` → doar lista de trenduri. `period`: 7 | 30 | 120 zile.
                               "description": "...", "hashtags": [ ... ], "trend": "nostalgia" } } ] }
 ```
 „Randează din trend” = `POST /render` cu `match.concept` și segmentul lui.
+
+## Cadre generate cu AI (Veo): `POST /ai-shots`, `ai_visuals` / `ai_shot_urls` în `/render`
+
+Veo generează cadre video scurte (≈6 s, 9:16) din ideea clipului / a trendului și din versuri; randarea le taie **pe beat printre cadrele reale**
+(b-roll), iar **fără alte materiale (piesă fără videoclip) tot clipul e din cadre AI**. Prompturile le scrie LLM-ul (în engleză, cu o paletă comună
+ca să pară din același clip). Clipul primește eticheta „Conținut generat cu AI” și `ai_generated_background: true`.
+
+**Reguli (în prompt + negative prompt):** fără text în imagine, fără fețe identificabile (oameni doar din spate / siluete / mâini),
+fără artistul sau persoane reale, fără voce. Clipurile cu AI nu pleacă automat prin Buffer.
+
+**Variabile:** `GEMINI_API_KEY` (Google AI Studio, cu facturare), `VEO_MODEL` (implicit: primul model Veo fast / lite disponibil),
+`VEO_SECONDS` (6), `VEO_USD_PER_S` (estimare, 0.15), `VEO_MAX_SHOTS_PER_DAY` (30 — plafon de cost). Cadrele se păstrează în bucket la
+`ai/<track_id>/<hash>.mp4`: același prompt nu se plătește de două ori. `/health` arată `"veo": true|false`.
+
+**Variante:**
+1. **Într-un pas:** `/render` cu `"ai_visuals": {"n": 3, "idea": "<match.idee de la /trends>"}` → generează (+1–3 min) și randează.
+2. **Pre-generat (recomandat la demo):** `POST /ai-shots` → apoi `/render` cu `"ai_shot_urls": [<link-uri semnate spre shots[].storage_key>]`.
+
+```json
+POST /ai-shots
+{ "track_id": "trk_1", "concept": { ... }, "words": [ ... ], "idea": "Before / after ...", "n": 3 }
+→ { "model": "veo-...", "cost_usd": 2.7, "ai_generated": true,
+    "shots": [ { "storage_key": "ai/trk_1/ab12….mp4", "prompt": "...", "ce_arata": "Picioare desculțe pe asfalt ud la apus", "cached": false } ] }
+```
+Răspunsul `/render` cu cadre AI are în plus `ai_shots` (ce arată fiecare) și `ai_windows` (secundele în care apar), iar `cost_usd` = estimarea Veo.

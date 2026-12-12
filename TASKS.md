@@ -29,6 +29,10 @@
 - **B:** QR pentru jurat, `kind` + `reason` pe hook și hook-ul pe forma de undă, eticheta AI / costul per clip, mutarea app-ului în **EU West** (acum e în `sfo`).
 - **Amândoi:** pitch-ul (4 slide-uri + demo 60 s / 4 min).
 
+**Nou de la A (17:40): cadre AI cu Veo** — gata în worker (lipsește doar cheia Google): b-roll generat din ideea trendului / versuri, tăiat pe beat printre cadrele reale; piesă fără videoclip → clip întreg din cadre AI; eticheta „Conținut generat cu AI” pe clip. Detalii: `worker/README.md` → „Cadre generate cu AI”.
+- [ ] **Răzvan:** cheie Gemini API (Google AI Studio, cu facturare) → `GEMINI_API_KEY` în `.env` + Railway (worker).
+- [ ] **B:** la randare, comutator „Cadre AI (Veo)” → `/render` cu `ai_visuals: {n: 3, idea}` (idea = ideea trendului, dacă vine din Trenduri); pe clip: eticheta AI (`ai_generated_background`) + costul; clipurile cu AI nu intră automat în Buffer.
+
 **De decis acum** (5 min, la sincronizare): AI Twin (HeyGen) — da / nu · template „fragment din videoclip” — da / nu · Veo după draft — da / nu.
 
 ## Decizii de luat acum (A + B)
