@@ -303,6 +303,45 @@ def detect_endpoint(file: UploadFile = File(...), candidates: Optional[str] = Fo
     return r
 
 
+class TrendSegment(BaseModel):
+    id: str
+    start_s: float
+    end_s: float
+    label: Optional[str] = None
+    words: list[Word] = []
+
+
+class TrendsRequest(BaseModel):
+    region: str = Field(default="RO", pattern="^[A-Za-z]{2}$")
+    period: Literal[7, 30, 120] = 7
+    title: str = ""
+    artist: str = ""
+    segments: list[TrendSegment] = []      # hook-urile din analiză; fără ele, doar lista de trenduri
+    n: int = Field(default=5, ge=1, le=10)
+    refresh: bool = False
+
+
+@app.post("/trends", dependencies=[Depends(auth)])
+def trends_endpoint(req: TrendsRequest):
+    """Trendurile TikTok din regiune (Apify, cache 12 h) + potrivirea AI pe hook-urile piesei."""
+    import trends as tr
+    try:
+        data = tr.fetch(req.region, req.period, refresh=req.refresh)
+    except Exception as e:  # noqa: BLE001
+        print(f"trends: Apify a eșuat ({str(e)[:200]}), folosesc exemplul", flush=True)
+        data = {"source": "example", "region": req.region.upper(), "period": req.period,
+                "fetched_at": None, "note": "Apify indisponibil acum: exemplu, nu date reale", "items": tr.EXAMPLE}
+    matches = []
+    if req.segments:
+        try:
+            matches = tr.match(data, [s.model_dump() for s in req.segments], req.title, req.artist, req.n)
+        except RuntimeError as e:
+            raise HTTPException(502, f"potrivirea trendurilor a eșuat: {e}") from None
+    return {"source": data["source"], "region": data["region"], "period": data["period"],
+            "fetched_at": data.get("fetched_at"), "note": data.get("note"),
+            "trends": data["items"][:40], "matches": matches}
+
+
 @app.get("/files/{key:path}", dependencies=[Depends(auth)])
 def get_file(key: str):
     """Doar pentru stocarea locală (fără bucket): descarcă un clip după storage_key."""
