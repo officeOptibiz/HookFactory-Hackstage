@@ -12,6 +12,11 @@ const MAX_CLIPS = 9;
 /** Worker caps AI generation at 20 shots / day (same limits as the render route). */
 const AI_MAX: Record<Exclude<ImageMode, "video">, number> = { mix: 4, only: 2, secventa: 2 };
 const AI_USD: Record<Exclude<ImageMode, "video">, number> = { mix: 1.8, only: 3.6, secventa: 2.2 }; // ~0.10 $/s of AI video
+type Engine = "omni" | "seedance";
+const ENGINE: { v: Engine; label: string; hint: string; x: number }[] = [
+  { v: "omni", label: "Gemini Omni Flash", hint: "~0,10 $/s la 1080p; planul-secvență din 2 bucăți (≤15 s + continuare)", x: 1 },
+  { v: "seedance", label: "Seedance 2.5", hint: "~0,47 $/s la 720p; planul-secvență dintr-o bucată (până la 30 s), mai rapid", x: 4.5 },
+];
 const MIN_PER_CLIP: Record<ImageMode, number> = { video: 0.4, mix: 5, only: 12, secventa: 9 };
 
 type Plan = {
@@ -62,6 +67,8 @@ function Panel({ trackId, concepts, hooks, conceptState, assetCount, preset }: {
   const [planBusy, setPlanBusy] = useState(false);
   const [trendConcept, setTrendConcept] = useState<{ id: string; idea?: string } | null>(null);
   const setImage = (v: ImageMode) => { setImageRaw(v); setPlan(null); };
+  const [engine, setEngineRaw] = useState<Engine>("omni");
+  const setEngine = (v: Engine) => { setEngineRaw(v); setPlan(null); };
   const anyDone = preset.kind !== "trend" && picked.some((id) => conceptState[id] === "done");
   const [lookMode, setLookMode] = useState<"last" | "custom">(anyDone ? "last" : "custom");
   const [style, setStyle] = useState<ClipStyle>({});
@@ -77,7 +84,7 @@ function Panel({ trackId, concepts, hooks, conceptState, assetCount, preset }: {
   const n = preset.kind === "trend" ? 1 : picked.length;
   const cap = image === "video" ? MAX_CLIPS : AI_MAX[image];
   const over = n > cap;
-  const cost = image === "video" ? 0 : plan?.cost_estimat_usd ?? n * AI_USD[image];
+  const cost = image === "video" ? 0 : plan?.cost_estimat_usd ?? n * AI_USD[image] * ENGINE.find((e) => e.v === engine)!.x;
   const time = plan?.minute_estimate?.length ? plan.minute_estimate[1] : n * MIN_PER_CLIP[image];
   const trendInfo = preset.kind === "trend" ? { nume: preset.title, format: preset.template, idee: preset.idea } : null;
 
@@ -100,7 +107,7 @@ function Panel({ trackId, concepts, hooks, conceptState, assetCount, preset }: {
       const { conceptIds, idea } = await conceptIdsAndIdea();
       const r = await fetch(`/api/tracks/${trackId}/ai-plan`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ concept_id: conceptIds[0], image, ...(idea ? { idea } : {}), ...(trendInfo ? { trend: trendInfo } : {}) }),
+        body: JSON.stringify({ concept_id: conceptIds[0], image, engine, ...(idea ? { idea } : {}), ...(trendInfo ? { trend: trendInfo } : {}) }),
       });
       const data = await r.json().catch(() => null);
       if (!r.ok) throw new Error(data?.error || r.statusText);
@@ -145,7 +152,7 @@ function Panel({ trackId, concepts, hooks, conceptState, assetCount, preset }: {
           concept_ids: conceptIds,
           ...(idea ? { idea } : {}),
           ...(lookMode === "custom" ? { style } : {}),
-          ...(image !== "video" ? { image } : {}),
+          ...(image !== "video" ? { image, engine } : {}),
           ...(image !== "video" && trendInfo ? { trend: trendInfo } : {}),
           ...(image !== "video" && plan && n === 1 ? { plan: plan.secventa ? { secventa: plan.secventa } : { cadre: plan.cadre } } : {}),
         }),
@@ -224,6 +231,17 @@ function Panel({ trackId, concepts, hooks, conceptState, assetCount, preset }: {
             {image === "video" && assetCount === 0 ? " Piesa nu are videoclip sau poze: alege „Doar AI” sau încarcă materiale." : ""}
             {preset.kind === "trend" && image !== "video" ? " Cadrele AI pornesc de la ideea trendului." : ""}
           </div>
+          {image !== "video" ? (
+            <div className="stack-sm" style={{ gap: 6 }}>
+              <div className="wrap" style={{ gap: 6, alignItems: "center" }}>
+                <span className="c-muted" style={{ fontSize: 12 }}>Motor video:</span>
+                {ENGINE.map((o) => (
+                  <button key={o.v} type="button" {...seg(engine === o.v)} onClick={() => setEngine(o.v)} title={o.hint}>{o.label}</button>
+                ))}
+              </div>
+              <div className="c-muted" style={{ fontSize: 12 }}>{ENGINE.find((o) => o.v === engine)!.hint}.</div>
+            </div>
+          ) : null}
           {image !== "video" ? (
             <AiProposal plan={plan} setPlan={setPlan} busy={planBusy} canLoad={n === 1} onLoad={loadPlan} />
           ) : null}
