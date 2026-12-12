@@ -223,7 +223,7 @@ def make_ai_shots(track_id, concept, words, spec, work):
     n = max(1, min(4, int(spec.get("n", 3))))
     try:
         prompts = veo.shot_prompts(concept, words, spec.get("idea"), n, spec.get("look_hint"))
-        ok, cost = veo.shots(prompts, Path(work) / "ai", storage, track_id)
+        ok, cost = veo.shots(prompts, Path(work) / "ai", storage, track_id, spec.get("quality"))
     except RuntimeError as e:
         raise HTTPException(502, f"cadrele AI au eșuat: {e}") from None
     return ok, cost
@@ -236,6 +236,7 @@ class AiShotsRequest(BaseModel):
     idea: Optional[str] = None          # ex. match.idee de la /trends
     n: int = Field(default=3, ge=1, le=4)
     look_hint: Optional[str] = None
+    quality: Optional[Literal["best", "fast", "lite"]] = None
 
 
 @app.post("/ai-shots", dependencies=[Depends(auth)])
@@ -247,11 +248,11 @@ def ai_shots_endpoint(req: AiShotsRequest):
     try:
         t0 = time.perf_counter()
         ok, cost = make_ai_shots(req.track_id, req.concept, [w.model_dump() for w in req.words],
-                                 {"n": req.n, "idea": req.idea, "look_hint": req.look_hint}, work)
+                                 {"n": req.n, "idea": req.idea, "look_hint": req.look_hint, "quality": req.quality}, work)
         print(f"ai-shots {req.track_id}: {len(ok)} cadre, ~{cost} $, {int(time.perf_counter() - t0)} s", flush=True)
     finally:
         shutil.rmtree(work, ignore_errors=True)
-    return {"model": veo.model(), "cost_usd": cost, "ai_generated": True,
+    return {"model": veo.model(req.quality), "cost_usd": cost, "ai_generated": True,
             "shots": [{"storage_key": m["storage_key"], "prompt": m["prompt"], "ce_arata": m.get("ce_arata"),
                        "cached": m.get("cached", False)} for m in ok]}
 
