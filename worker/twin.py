@@ -92,7 +92,9 @@ def _upload(path_or_url, name):
 
 def clone_voice(sample_url, name, lang="ro", storage=None, timeout=300):
     """Clonare instant din mostra de voce (~1 min). Cache voice_id în bucket după hash-ul URL-ului fără semnătură."""
-    base = sample_url.split("?")[0]
+    base = str(sample_url).split("?")[0]
+    if not base.startswith("http"):            # fișier local: cache după conținut
+        base = hashlib.sha256(Path(sample_url).read_bytes()).hexdigest()
     h = hashlib.sha256(base.encode()).hexdigest()[:16]
     ck = f"twin/voices/{h}.json"
     tmp = Path(__file__).resolve().parent / "tmp" / f"voice_{h}.json"
@@ -100,7 +102,8 @@ def clone_voice(sample_url, name, lang="ro", storage=None, timeout=300):
     if storage and storage.exists(ck):
         storage.get(ck, tmp)
         return json.loads(tmp.read_text())["voice_id"]
-    asset = _upload(sample_url, "voce.mp3")
+    asset = _upload(sample_url, "voce" + (Path(base).suffix if str(sample_url).startswith("http") else
+                                         Path(sample_url).suffix or ".mp3"))
     d = _data(requests.post(f"{API}/v3/models/audio/voices", headers=_h(), timeout=60, json={
         "mode": "instant", "name": name[:60], "language": lang, "audio": [{"type": "asset_id", "asset_id": asset}]}),
         "clonare voce")
@@ -125,8 +128,10 @@ def clone_voice(sample_url, name, lang="ro", storage=None, timeout=300):
 def make_video(image_url, script, voice_id, out, timeout=1200):
     """Poza artistului + script + voce → mp4 9:16 (Avatar IV). Întoarce {video_id, seconds, elapsed_s}."""
     t0 = time.time()
+    img = ({"type": "url", "url": image_url} if str(image_url).startswith("http")
+           else {"type": "asset_id", "asset_id": _upload(image_url, Path(image_url).name)})
     d = _data(requests.post(f"{API}/v3/videos", headers=_h(), timeout=60, json={
-        "type": "image", "image": {"type": "url", "url": image_url}, "script": script, "voice_id": voice_id,
+        "type": "image", "image": img, "script": script, "voice_id": voice_id,
         "resolution": RES, "aspect_ratio": "9:16"}), "video")
     vid = d.get("video_id") or d.get("id")
     while True:
@@ -158,7 +163,9 @@ def twin(track_id, image_url, script, storage=None, voice_id=None, voice_sample_
     voice_id = voice_id or os.getenv("HEYGEN_VOICE_ID")
     if not voice_id:
         raise RuntimeError("lipsește vocea: dă `voice_sample_url` (mostră ~1 min) sau `voice_id`")
-    h = hashlib.sha256(f"{image_url.split('?')[0]}|{voice_id}|{RES}|{script}".encode()).hexdigest()[:16]
+    img_id = (str(image_url).split("?")[0] if str(image_url).startswith("http")
+              else hashlib.sha256(Path(image_url).read_bytes()).hexdigest())
+    h = hashlib.sha256(f"{img_id}|{voice_id}|{RES}|{script}".encode()).hexdigest()[:16]
     k = f"twin/{track_id}/{h}.mp4"
     work_dir = Path(work_dir or Path(__file__).resolve().parent / "tmp")
     work_dir.mkdir(parents=True, exist_ok=True)
@@ -169,3 +176,38 @@ def twin(track_id, image_url, script, storage=None, voice_id=None, voice_sample_
     if storage:
         storage.put(out, k, content_type="video/mp4")
     return {"storage_key": k, "voice_id": voice_id, "cached": False, **info}
+
+
+if __name__ == "__main__":
+    # Teaser de demo din fișiere locale:
+    #   railway run --service worker -- venv/bin/python -u twin.py --image poza.jpg --voice voce.mp3 \
+    #       --artist "Nume" --title "Piesa" [--script "text"] [--lang ro] [--release "acum pe toate platformele"]
+    # Fără --script: îl scrie LLM-ul și se oprește ca să-l verifici (rulează din nou cu --script "...").
+    import argparse
+    import sys
+    from dotenv import load_dotenv
+    load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--image", required=True)
+    ap.add_argument("--voice", help="mostră de voce ~1 min (mp3/wav), fără muzică")
+    ap.add_argument("--voice-id")
+    ap.add_argument("--artist", default="artist")
+    ap.add_argument("--title")
+    ap.add_argument("--script")
+    ap.add_argument("--lang", default="ro")
+    ap.add_argument("--release")
+    ap.add_argument("--track", default="demo")
+    ap.add_argument("--upload", action="store_true", help="păstrează video-ul și în bucket (twin/<track>/)")
+    a = ap.parse_args()
+    if not a.script:
+        d = teaser_script({"title": a.title, "artist": a.artist}, lang=a.lang, release=a.release)
+        print(json.dumps(d, ensure_ascii=False, indent=1))
+        print("\nVerifică scriptul, apoi rulează din nou cu --script \"...\"", file=sys.stderr)
+        sys.exit(0)
+    st = None
+    if a.upload:
+        import storage as st
+    res = twin(a.track, a.image, a.script, st, a.voice_id, a.voice, a.lang, a.artist,
+               Path(__file__).resolve().parent / "out")
+    print(json.dumps(res, ensure_ascii=False, indent=1))
+    print("video local:", Path(__file__).resolve().parent / "out", file=sys.stderr)
