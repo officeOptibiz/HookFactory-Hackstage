@@ -18,11 +18,14 @@ export const AI_SHOTS: Record<AiMode, number> = { mix: 3, only: 6, secventa: 1 }
 export const AI_UNITS: Record<AiMode, number> = { mix: 3, only: 6, secventa: 6 };
 /** clips.ai_mode only knows mix / only: the sequence is stored as "only" (whole clip from AI). */
 export const dbAiMode = (m: AiMode | null) => (m === "secventa" ? "only" : m);
+/** Video engine on the worker: Gemini Omni Flash (default) or Seedance 2.5 via fal.ai. */
+export type AiEngine = "omni" | "seedance";
+export const isAiEngine = (x: unknown): x is AiEngine => x === "omni" || x === "seedance";
 export const isAiMode = (x: unknown): x is AiMode => x === "mix" || x === "only" || x === "secventa";
 
 export function aiBody(o: {
   trackId: string; title?: string | null; artist?: string | null; analysis: Analysis; seg: Seg;
-  concept: unknown; mode: AiMode; idea?: string | null; trend?: AiTrend | null; plan?: unknown;
+  concept: unknown; mode: AiMode; idea?: string | null; trend?: AiTrend | null; plan?: unknown; engine?: AiEngine | null;
 }) {
   const versuri = (o.analysis.words ?? []).map((w) => w.w).join(" ").slice(0, 6000);
   return {
@@ -39,6 +42,7 @@ export function aiBody(o: {
     },
     trend: o.trend ?? null,
     ...(o.plan ? { plan: o.plan } : {}),
+    ...(o.engine ? { engine: o.engine } : {}),
   };
 }
 
