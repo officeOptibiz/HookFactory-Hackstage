@@ -5,7 +5,7 @@ Un LLM alege finala de 3 și explică alegerea; fără LLM (sau dacă pică) ale
 
 Utilizare:
     python analyze.py piesa.mp3 [--track-id trk_demo01] [--provider local|openai|none] [--vocals vocals.wav]
-                                [--no-llm] [--out segments.json]
+                                [--lyrics versuri.txt|.lrc] [--title ...] [--artist ...] [--no-llm] [--out segments.json]
 
 Ieșire: JSON valid după contracts/schemas/segments.schema.json
 """
@@ -198,7 +198,7 @@ PICK_SCHEMA = {
 PICK_SYSTEM = """Ești A&R / social media strategist la un label muzical. Alegi fragmentele de 15-20 s dintr-o piesă care merg cel mai bine ca clipuri scurte (TikTok, Reels, Shorts).
 Primești candidați deja găsiți din semnalul audio, fiecare cu un tip: chorus (refren), drop (intrare bruscă de energie, poate fi instrumental), verse (strofă).
 Reguli:
-- Alege exact 3 candidați, ordonați de la cel mai bun la cel mai slab. Preferă câte unul din fiecare tip disponibil; renunță la diversitate doar dacă un tip are doar candidați clar slabi.
+- Alege exact 3 candidați, câte unul din fiecare tip disponibil (chorus, drop, verse), ordonați de la cel mai bun la cel mai slab.
 - Nu alege doi candidați care se suprapun în timp sau au practic aceleași versuri: respectă câmpul "nu_se_poate_alege_impreuna_cu".
 - Contează: primele 2 secunde prind atenția, versuri ușor de reținut și de cântat, impact emoțional, energie.
 - Pentru fiecare: "reason" în română, 1-2 propoziții, bazat pe datele primite (energie, repetiție, voce, creșterea de energie, versuri). Nu inventa lucruri care nu reies din date. Spune ce tip de clip i s-ar potrivi."""
@@ -238,6 +238,12 @@ def pick_by_llm(pool, tempo, duration):
                     "Înlocuiește unul din fiecare pereche și trimite din nou toate cele 3 alegeri.")
         if len(ids) < min(N_HOOKS, len(pick_by_signal(pool))):
             return f"Ai ales {len(ids)}; trebuie exact {N_HOOKS}."
+        kinds_avail = {c["kind"] for c in pool}
+        kinds_picked = [by_id[i]["kind"] for i in ids]
+        need = min(len(kinds_avail), N_HOOKS)
+        if len(set(kinds_picked)) < need:
+            return (f"Ai ales tipurile {kinds_picked}. Trebuie câte unul din fiecare tip disponibil "
+                    f"({sorted(kinds_avail)}): alege cel mai bun candidat din fiecare tip și ordonează-i.")
         return None
 
     data = chat_json(PICK_SYSTEM, user, PICK_SCHEMA, name="hook_picks", check=check)
@@ -288,8 +294,12 @@ def cached_transcribe(path, provider):
     return prov, words
 
 
-def analyze(path, track_id="trk_local", provider=None, vocals_path=None, use_llm=True, timings=None):
-    """`timings` (dict, opțional) primește duratele în ms: transcribe, analyze, llm."""
+def analyze(path, track_id="trk_local", provider=None, vocals_path=None, use_llm=True, timings=None,
+            lyrics=None, title=None, artist=None):
+    """`timings` (dict, opțional) primește duratele în ms: transcribe, analyze, llm.
+
+    `lyrics` (versurile oficiale, .txt sau .lrc), `title`, `artist`: opționale, ajută corectarea versurilor.
+    """
     import time
     timings = {} if timings is None else timings
     t0 = time.perf_counter()
@@ -299,6 +309,13 @@ def analyze(path, track_id="trk_local", provider=None, vocals_path=None, use_llm
 
     t1 = time.perf_counter()
     provider, words = cached_transcribe(vocals_path or path, provider)
+    if words and provider in ("openai", "local") and use_llm:
+        import lyrics as lyrics_fix
+        if lyrics_fix.enabled():
+            try:
+                words, _ = lyrics_fix.correct(words, vocals_path or path, lyrics, title, artist)
+            except Exception as e:  # corectarea e opțională: rămânem pe transcrierea brută
+                print(f"! corectarea versurilor a eșuat ({e}); folosesc transcrierea brută", file=sys.stderr)
     t2 = time.perf_counter()
     rows = score_windows(candidate_windows(beat_times, duration), energy, repetition, words)
     pool = candidates_by_kind(rows, bool(words))
@@ -365,11 +382,16 @@ def main():
     ap.add_argument("--track-id", default="trk_local")
     ap.add_argument("--provider", choices=["local", "openai", "none"])
     ap.add_argument("--vocals", help="stem de voce (Demucs) folosit doar pentru transcriere")
-    ap.add_argument("--no-llm", action="store_true", help="alege hook-urile doar din semnal")
+    ap.add_argument("--no-llm", action="store_true", help="fără LLM: hook-uri doar din semnal, versuri necorectate")
+    ap.add_argument("--lyrics", help="fișier cu versurile oficiale (.txt sau .lrc), opțional")
+    ap.add_argument("--title")
+    ap.add_argument("--artist")
     ap.add_argument("--out")
     a = ap.parse_args()
 
-    result = analyze(a.audio, a.track_id, a.provider, a.vocals, use_llm=not a.no_llm)
+    lyrics_text = Path(a.lyrics).read_text() if a.lyrics else None
+    result = analyze(a.audio, a.track_id, a.provider, a.vocals, use_llm=not a.no_llm,
+                     lyrics=lyrics_text, title=a.title, artist=a.artist)
     validate(result)
     text = json.dumps(result, ensure_ascii=False, indent=2)
     if a.out:

@@ -88,20 +88,41 @@ def fit(text, path, size, max_w, max_lines):
 # ---------- text ----------
 
 def phrases(words, start, end):
-    """Grupează cuvintele segmentului în fraze (după pauze, majusculă la început de vers, lungime)."""
-    out, cur = [], []
-    for w in words:
-        if not (start - 0.05 <= w["start_s"] <= end):
-            continue
-        new = cur and (w["start_s"] - cur[-1]["end_s"] >= PHRASE_GAP
-                       or (w["w"][:1].isupper() and len(cur) >= 3)
-                       or len(cur) >= PHRASE_MAX_WORDS)
-        if new:
-            out.append(cur)
+    """Grupează cuvintele segmentului în fraze de afișat.
+
+    1. vers nou la majusculă (whisper/corectarea pun majusculă la începutul versului) sau la pauză;
+    2. bucățile de 1-2 cuvinte se lipesc de fraza dinainte (coada versului), dacă nu e pauză mare;
+    3. frazele lungi se împart în două jumătăți egale.
+    """
+    ws = [w for w in words if start - 0.05 <= w["start_s"] <= end]
+    raw, cur = [], []
+    for w in ws:
+        if cur and (w["w"][:1].isupper() or w["start_s"] - cur[-1]["end_s"] >= PHRASE_GAP):
+            raw.append(cur)
             cur = []
         cur.append(w)
     if cur:
-        out.append(cur)
+        raw.append(cur)
+
+    merged = []
+    for ph in raw:
+        if merged and len(ph) <= 2 and ph[0]["start_s"] - merged[-1][-1]["end_s"] < 0.6 \
+                and len(merged[-1]) + len(ph) <= PHRASE_MAX_WORDS + 2:
+            merged[-1] = merged[-1] + ph
+        else:
+            merged.append(ph)
+    # o primă frază de 1-2 cuvinte (coada versului dinaintea hook-ului) se lipește de următoarea
+    if len(merged) > 1 and len(merged[0]) <= 2:
+        merged[1] = merged[0] + merged[1]
+        merged.pop(0)
+
+    out = []
+    for ph in merged:
+        while len(ph) > PHRASE_MAX_WORDS + 2:
+            half = (len(ph) + 1) // 2
+            out.append(ph[:half])
+            ph = ph[half:]
+        out.append(ph)
     return out
 
 
