@@ -53,6 +53,25 @@ def probe_duration(path):
 
 
 @lru_cache(maxsize=1)
+def cpu_limit():
+    """Câte procesoare are de fapt containerul (cgroup), nu câte are mașina gazdă.
+    Pe Railway os.cpu_count() vede toată mașina; ffmpeg pornea prea multe fire și se sufoca."""
+    env = os.getenv("RENDER_THREADS")
+    if env:
+        return max(1, int(env))
+    try:
+        quota, period = Path("/sys/fs/cgroup/cpu.max").read_text().split()[:2]
+        if quota != "max":
+            return max(1, round(int(quota) / int(period)))
+    except (OSError, ValueError):
+        pass
+    try:
+        return max(1, len(os.sched_getaffinity(0)))
+    except AttributeError:
+        return os.cpu_count() or 1
+
+
+@lru_cache(maxsize=1)
 def video_encoder():
     want = os.getenv("VIDEO_ENCODER", "h264_videotoolbox")
     encoders = run(["ffmpeg", "-hide_banner", "-encoders"])
@@ -435,9 +454,19 @@ def render(audio_path, seg, concept, assets, out_path, subtitles="word", seed=0)
         venc = ["-c:v", enc, "-b:v", "8M"] if enc != "libx264" else ["-c:v", "libx264", "-preset", os.getenv("X264_PRESET", "veryfast"), "-crf", "21"]
         out_path = Path(out_path)
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        run(["ffmpeg", "-hide_banner", "-y", *inputs, "-filter_complex", ";".join(filters),
+        threads = str(cpu_limit())
+        # fiecare intrare video are decodorul ei; la montaj sunt ~20 de intrări → limităm firele pe intrare
+        n_in = max(1, inputs.count("-i"))
+        per_in = str(max(1, min(4, cpu_limit() // n_in or 1)))
+        fixed = []
+        for k, a in enumerate(inputs):
+            if a == "-i" and inputs[k - 1] not in ("-threads",):
+                fixed += ["-threads", per_in]
+            fixed.append(a)
+        inputs = fixed
+        run(["ffmpeg", "-hide_banner", "-y", "-filter_complex_threads", threads, *inputs, "-filter_complex", ";".join(filters),
              "-map", "[v]", "-map", "[a]", *venc, "-r", str(FPS), "-pix_fmt", "yuv420p",
-             "-c:a", "aac", "-b:a", "192k", "-t", f"{dur:.3f}", "-movflags", "+faststart", str(out_path)])
+             "-c:a", "aac", "-b:a", "192k", "-t", f"{dur:.3f}", "-threads", threads, "-movflags", "+faststart", str(out_path)])
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     return {"duration_s": round(probe_duration(out_path), 3), "render_ms": int((time.perf_counter() - t_start) * 1000)}

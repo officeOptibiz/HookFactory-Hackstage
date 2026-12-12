@@ -124,6 +124,8 @@ Cost per piesă (OpenAI): transcriere + corectare + hook-uri + concepte ≈ câ�
 - Adresa: `https://worker-production-cd6a757f.up.railway.app` (fixă). În serviciul app: `WORKER_URL` = adresa asta, `WORKER_TOKEN` = același ca la worker.
 - Variabile worker: `OPENAI_API_KEY`, `WORKER_TOKEN`, `S3_*`, `TRANSCRIBE_PROVIDER=openai`, `VIDEO_ENCODER=libx264`, `X264_PRESET=ultrafast`, `PORT=8000`.
 - Deploy nou din Mac: `railway up --service worker --detach` (din rădăcina repo-ului). Log-uri: `railway logs --service worker`.
-- Timpi măsurați: `/analyze` ~90 s pe o piesă nouă, `/render` ~12 s randare (+ descărcarea asset-urilor).
+- **Regiunea**: worker-ul rulează în **EU West (Amsterdam)**, lângă bucket-ul Supabase (eu-west-1). În US West upload-ul unui clip dura ~20 s; acum ~1,5 s.
+- Timpi măsurați: `/analyze` ~90 s pe o piesă nouă; `/render` ~20–27 s pe clip (randare CPU + upload). Piesa și videoclipul se descarcă o singură dată pe piesă (cache 6 h în `tmp/cache`).
+- Log per clip: `render clp_… [template]: descărcare … ms, randare … ms, upload … ms`.
 - Fonturile sunt în `worker/fonts/` (Poppins, Anton; licență OFL), deci clipurile arată la fel pe Mac și pe Railway.
 - Rezervă: worker-ul de pe Mac + `cloudflared` (secțiunea de mai sus) — se schimbă doar `WORKER_URL`.
