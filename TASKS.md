@@ -18,6 +18,7 @@
 
 - [ ] **Trenduri TikTok** (propunere A): top hashtag-uri / sunete pe România printr-un furnizor terț (Apify, date publice din TikTok Creative Center), salvate o dată pe zi + catalog de formate (POV, tranziție pe drop, lip-sync…) → AI-ul potrivește fiecare hook cu 2–3 trenduri, cu scor și explicație. Pitch: „în producție trecem pe API-ul oficial TikTok, aprobare în câteva săptămâni”. Cost ~câțiva $, ~1,5–2 h (A) + afișare în app (B). Contract: câmp nou opțional `trends` pe hook.
 - [x] **Buffer și Scurgeri readuse în app** (`/buffer`, `/leaks`) ca machetă cu date exemplu (banner „Date exemplu”, date în `app/src/lib/placeholder.ts`). Se leagă azi: contul Buffer (B) și detecția watermark (A).
+- [x] **Buffer legat (B)**: `/buffer` arată canalele și coada reală din Buffer (TikTok `optibizhackstage`); clipurile APPROVED se trimit din app (coadă / dată anume / acum) → SCHEDULED în jurnal. Metricile și Scurgeri rămân date exemplu.
 - [ ] **AI Twin (HeyGen)**: îl facem? Cere cont HeyGen cu API (plătit) și **consimțământul artiștilor** (video de consimțământ). Fără el: avatar stoc + explicație pe scenă.
 - [ ] **Template nou „fragment din videoclip”**: modificare de contract (`template`). Merită, sau rămânem la 3 template-uri?
 - [ ] Juriul include **The Motans**, iar piesa de demo e a lor → de folosit în pitch (atenție la ton: e piesa lor, clipurile trebuie să arate bine).

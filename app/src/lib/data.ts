@@ -20,6 +20,7 @@ export const getTrackClips = (trackId: string) => live.getTrackClips(trackId);
 export const getClipGallery = () => live.getClipGallery();
 export const getReviewQueue = () => live.getReviewQueue();
 export const getJournal = () => live.getJournal();
+export const getPublishClips = () => live.getPublishClips();
 
 /** Magic-link review: token -> live link (hash lookup, expiry, revocation checked in Postgres). */
 export async function getMobileReview(token: string): Promise<MobileReview | null> {
