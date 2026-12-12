@@ -53,3 +53,67 @@ uvicorn server:app --host 0.0.0.0 --port 8000
 - `GET /files/{storage_key}` — doar fără bucket: descarcă clipul randat (cu token).
 
 Timp pe o piesă de 3 min: ~15 s cu transcrierea din cache, ~45 s fără.
+
+---
+
+## Modificări față de plan (A, 12 dec.)
+
+Ce s-a schimbat față de documentul „Hook Factory @ HACKSTAGE — plan și detalii” și de ce.
+
+| Zonă | Plan | Acum | De ce |
+|---|---|---|---|
+| Piesa de demo | royalty-free (CC0 / CC BY) | **The Motans feat. Alina Eremia – „Din Trecut”** + videoclipul oficial ca asset | drepturile au fost clarificate cu organizatorii: putem folosi orice materiale |
+| Transcriere | mlx-whisper local, OpenAI ca rezervă | **OpenAI**: `whisper-1` (timpi pe cuvânt) + `gpt-4o-transcribe` (al doilea text) | internet prea lent pentru modelul local de 1,6 GB |
+| Versuri | Whisper brut | **corectare cu LLM** (`gpt-5.4`), vers cu vers; **versurile oficiale** (câmpul `lyrics`, .txt sau .lrc) au prioritate | Whisper greșea vizibil pe ecran (ex. „t am” în loc de „ți-am”); cu versurile oficiale textul e exact |
+| Hook-uri | 3 candidați din librosa, ordonați de LLM | candidați pe **tipuri**: refren / drop / strofă; LLM-ul alege **câte unul din fiecare tip** și explică | înainte ieșea același refren de 3 ori |
+| Contract `segments` | — | câmp nou, opțional: `kind: "chorus" \| "drop" \| "verse"` | ca aplicația să afișeze tipul hook-ului |
+| LLM | Gemini / „LLM-ul ales” | **OpenAI**: `gpt-5.4-mini` (hook-uri, concepte), `gpt-5.4` (versuri) | cheia OpenAI era deja activă |
+| Demucs | voce izolată înainte de transcriere | **amânat** | descărcarea modelului e prea lentă; versurile oficiale rezolvă calitatea textului |
+| Text pe video | subtitrări ffmpeg | text randat cu **Pillow** (PNG-uri suprapuse) | ffmpeg din Homebrew nu are `drawtext` / `libass` |
+| Subtitrări | pe fraze, apoi pe cuvânt | **pe cuvânt** implicit (cuvântul cântat se colorează), câte un vers pe ecran | arată mult mai bine |
+| Fundal | poze / Veo | **videoclipul oficial, sincronizat**: dacă video-ul are aceeași durată ca piesa, se iau exact cadrele de sub hook | |
+| Stocare | R2 sau Supabase | **Supabase Storage prin S3** (path-style), `clips/<track_id>/<clip_id>.mp4` | B a ales Supabase |
+| n8n | orchestrează tot fluxul | aplicația **cheamă worker-ul direct**; n8n rămâne pentru HeyGen (vezi mai jos) | mai puține piese mobile |
+| Unde rulează worker-ul | Mac + tunel, Railway ca rezervă | **acum**: Mac + `cloudflared`; **în lucru**: serviciu Docker pe Railway, apelat prin rețeaua internă | adresa tunelului se schimbă la fiecare repornire |
+
+Cost per piesă (OpenAI): transcriere + corectare + hook-uri + concepte ≈ câțiva cenți. Randarea e locală, deci `cost_usd = 0`.
+
+## Indicații pentru B
+
+### Conectare
+- `WORKER_URL` + `WORKER_TOKEN` pe Railway (serviciul app). `WORKER_TOKEN` e identic cu cel din `.env`-ul worker-ului.
+- Până mutăm worker-ul pe Railway: adresa `https://….trycloudflare.com` **se schimbă la fiecare repornire a tunelului**; A trimite adresa nouă pe Signal.
+- După mutare: `WORKER_URL=http://worker.railway.internal:8000` (rețea internă, fără tunel). Anunțăm când e gata.
+- `GET /health` arată providerii, encoderul și dacă worker-ul ajunge la bucket (`storage.ok`).
+
+### `/analyze`
+- Trimiteți mereu **`lyrics`, `title`, `artist`** (faceți deja). Cu versurile oficiale, textul de pe clipuri e exact; fără ele, e corectat de AI, dar pot rămâne cuvinte nesigure.
+- Versurile pot fi `.txt` sau `.lrc`; etichetele „Strofa 1”, „Refren”, „[Chorus]” sunt ignorate.
+- Durează ~45–60 s pe o piesă nouă (transcrierea e cache-uită pe conținutul fișierului; a doua oară e ~15 s).
+- În pagina piesei, pentru fiecare hook:
+  - **eticheta** din `kind`: `chorus` → „Refren”, `drop` → „Drop”, `verse` → „Strofă”;
+  - **„de ce acest hook”** din `reason` (scris de AI, în română, pe baza semnalului);
+  - **poziția pe waveform** din `start_s` / `end_s` raportat la `duration_s`;
+  - versurile din `lyrics`, cu timpi pe cuvânt în `words`.
+- Concepte: 3 pe hook, câte unul pe template, cu id-uri `con_<hook>_<1|2|3>` = `karaoke` / `pov` / `beat_montage`. `on_screen_text` poate conține emoji (aplicația le poate afișa; la randare sunt scoase, fontul nu le are).
+
+### `/render`
+- `subtitles: "word"` (implicit) — cuvintele se colorează pe rând; `"phrase"` doar fraza.
+- Trimiteți `segment.beats_s` (faceți deja) — montajul taie pe beat fără să recalculeze.
+- **Urcați videoclipul oficial ca asset**: dacă are aceeași durată ca piesa (±2 s), fundalul e exact cadrul de sub hook. Alte video-uri rulează în buclă; pozele devin slideshow.
+- Timp: ~4–10 s pe clip pe Mac (encoder hardware); pe Railway (CPU) estimăm ~15–30 s.
+- Răspunsul e `clip.schema.json` cu `status: PENDING_APPROVAL` și `storage_key`; erorile au `detail` (401 token, 502 descărcare eșuată, 500 randare).
+
+### Ce urmează (A) și ce vă atinge
+- **Worker pe Railway** (Docker): serviciu nou în același proiect, din folderul `worker/`. Variabile: `OPENAI_API_KEY`, `WORKER_TOKEN`, `S3_*`. Apoi schimbăm `WORKER_URL` din serviciul app.
+- **Randare mai bună**: fonturi incluse în repo, animații pe cuvânt, zone sigure TikTok/Reels.
+- **Template nou „fragment din videoclip”** și, pentru HeyGen, **„ai_twin”**: **modificare de contract** (`template` în `concepts` / `clip` și enum-ul `clip_template` din DB). O anunțăm înainte.
+- **Watermark** `/watermark` + `/detect` (după contract) pentru pagina de scurgeri.
+
+### AI Twin (HeyGen prin n8n) — propunere de împărțire
+- **A (worker)**: scriptul teaserului, în vocea artistului, generat din hook + versuri (endpoint nou, ex. `POST /teaser-script`).
+- **B (n8n)**: workflow → HeyGen API (avatar + voce) → așteaptă video-ul → îl urcă în bucket → clip nou în `PENDING_APPROVAL`.
+- **Obligatoriu**:
+  - **consimțământul artiștilor**: HeyGen cere pentru Digital Twin un video de consimțământ înregistrat chiar de persoana respectivă. Fără el, în demo folosim un avatar stoc și spunem pe scenă că devine twin-ul artistului doar cu acordul lui;
+  - clipurile AI Twin au `ai_generated_background = true` (sau un câmp nou), primesc **eticheta AI** și **nu se trimit prin Buffer** (regula din contract: eticheta AI nu se poate seta prin API);
+  - cont HeyGen cu acces la API (plan plătit).

@@ -35,7 +35,7 @@ Node ≥ 20.9. Config local în `app/.env.local` (`NEXT_PUBLIC_SUPABASE_URL`, `N
 
 ### Worker (`/worker`)
 
-Vezi `worker/requirements.txt` și `contracts/README.md` (endpoint-urile `/analyze`, `/render`, `/watermark`, `/detect`, `/health`).
+Vezi [`worker/README.md`](worker/README.md): setup, rulare, API și **modificările față de plan + indicațiile pentru B**. Contractul: `contracts/README.md` (endpoint-urile `/analyze`, `/render`, `/watermark`, `/detect`, `/health`).
 
 ## Aplicația web
 
@@ -98,7 +98,7 @@ Proiect Supabase `hackstage` (eu-west-1). Ține tot: conturi (Auth), Postgres, f
 
 ### Worker live (Mac + tunel)
 
-Worker-ul rulează pe Mac (mlx-whisper, h264_videotoolbox). Railway îl apelează printr-un tunel HTTPS:
+Worker-ul rulează pe Mac (h264_videotoolbox; transcrierea și AI-ul prin OpenAI). Railway îl apelează printr-un tunel HTTPS (urmează mutarea worker-ului pe Railway, vezi `worker/README.md`):
 
 ```bash
 cd worker && source venv/bin/activate && uvicorn server:app --host 127.0.0.1 --port 8000
