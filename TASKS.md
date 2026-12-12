@@ -2,7 +2,7 @@
 
 > **Cum folosim fișierul:** fiecare își bifează task-urile (`[x]`) și face commit pe `main` la sincronizările de 10 min (12, 14, 16, 18, 20, 22).
 > **A** = worker media / AI (`/worker`) · **B** = aplicație / orchestrare / securitate (`/app`, `/n8n`).
-> Ultima actualizare: sâmbătă 12 dec., ~16:00 (B).
+> Ultima actualizare: sâmbătă 12 dec., ~17:10 (A).
 
 ## Termene
 
@@ -14,9 +14,26 @@
 | **08:30** | cod înghețat, tag final |
 | **09:30** | link trimis (repo + prototip + video); verificat din incognito |
 
+## Sincronizare 17:10 (A → B)
+
+**Am verificat codul tău contra worker-ului:** `/render` cu `style`, `/revise` (cu `track_words` + `track_duration_s`), `/watermark`, `/detect` (cu `candidates`) — toate se potrivesc cu ce așteaptă worker-ul. 👍
+
+**Până la draft (19:00)**
+1. **18:00 — test cap-coadă împreună** pe app-ul live, pe „Din trecut” (re-analizată, vezi mai jos): analiză → randare cu un stil ales → aprobare pe telefon → „Refă cu comentariul” → Buffer → preview cu watermark → detectare din fragment.
+2. **B:** re-analizează „Din trecut” în app (hook-urile noi nu mai taie refrenul) înainte de test.
+3. **B (dacă e timp):** secțiunea „Trenduri” (`/trends` merge pe date reale din RO, vezi `worker/README.md`). Altfel trece după draft.
+4. **18:45 — înghețăm ce intră în draft; 19:00 tag `draft-h10` pe `main`** (îl pune A după merge-ul lui B).
+
+**După draft (19:00–23:00) — propunere**
+- **A:** fundaluri **Veo** din ideile de trend (doar fundaluri, fără fața / vocea artistului, eticheta AI obligatorie, pre-generate pentru demo) — cere cheie Google cu facturare (Răzvan). + watermark mai rapid pe Railway (acum 25–55 s / piesă; app-ul are timeout 110 s, încape, dar la limită pe prima cerere).
+- **B:** QR pentru jurat, `kind` + `reason` pe hook și hook-ul pe forma de undă, eticheta AI / costul per clip, mutarea app-ului în **EU West** (acum e în `sfo`).
+- **Amândoi:** pitch-ul (4 slide-uri + demo 60 s / 4 min).
+
+**De decis acum** (5 min, la sincronizare): AI Twin (HeyGen) — da / nu · template „fragment din videoclip” — da / nu · Veo după draft — da / nu.
+
 ## Decizii de luat acum (A + B)
 
-- [ ] **Trenduri TikTok** (propunere A): top hashtag-uri / sunete pe România printr-un furnizor terț (Apify, date publice din TikTok Creative Center), salvate o dată pe zi + catalog de formate (POV, tranziție pe drop, lip-sync…) → AI-ul potrivește fiecare hook cu 2–3 trenduri, cu scor și explicație. Pitch: „în producție trecem pe API-ul oficial TikTok, aprobare în câteva săptămâni”. Cost ~câțiva $, ~1,5–2 h (A) + afișare în app (B). Contract: câmp nou opțional `trends` pe hook.
+- [x] **Trenduri TikTok** — făcut (A): `POST /trends`, Apify `automation-lab/tiktok-trends-scraper`, date reale RO. ~~Propunere inițială~~: top hashtag-uri / sunete pe România printr-un furnizor terț (Apify, date publice din TikTok Creative Center), salvate o dată pe zi + catalog de formate (POV, tranziție pe drop, lip-sync…) → AI-ul potrivește fiecare hook cu 2–3 trenduri, cu scor și explicație. Pitch: „în producție trecem pe API-ul oficial TikTok, aprobare în câteva săptămâni”. Cost ~câțiva $, ~1,5–2 h (A) + afișare în app (B). Contract: câmp nou opțional `trends` pe hook.
 - [x] **Buffer și Scurgeri readuse în app** (`/buffer`, `/leaks`) ca machetă cu date exemplu (banner „Date exemplu”, date în `app/src/lib/placeholder.ts`). Se leagă azi: contul Buffer (B) și detecția watermark (A).
 - [x] **Buffer legat (B)**: `/buffer` arată canalele și coada reală din Buffer (TikTok `optibizhackstage`); clipurile APPROVED se trimit din app (coadă / dată anume / acum) → SCHEDULED în jurnal. Metricile și Scurgeri rămân date exemplu.
 - [ ] **AI Twin (HeyGen)**: îl facem? Cere cont HeyGen cu API (plătit) și **consimțământul artiștilor** (video de consimțământ). Fără el: avatar stoc + explicație pe scenă.
@@ -45,16 +62,16 @@
 ## A — de făcut
 
 **Până la draft (19:00)**
-- [ ] Randare mai bună: cuvântul cântat cu „pop” + casetă, zoom pe beat la montaj, bară de progres, zone sigure TikTok/Reels, stil mai distinct pe template
+- [x] Randare mai bună: cuvântul cântat cu „pop” + casetă, zoom pe beat la montaj, bară de progres, zone sigure TikTok/Reels, stil mai distinct pe template
 - [ ] Concepte mai bune: text de ecran scurt și natural în română, fără emoji, call-to-action în descriere
-- [ ] (dacă decidem) Trenduri TikTok: integrare Apify + catalog de formate + potrivire cu AI + `trends` în contract
-- [ ] Clipuri de demo pre-generate pe Railway, verificate cadru cu cadru
-- [ ] README: lista librăriilor și a tool-urilor AI, ce e generat de AI (pentru predare)
+- [x] Trenduri TikTok: integrare Apify + catalog de formate + potrivire cu AI + `trends` în contract
+- [x] Clipuri de demo pre-generate, verificate cadru cu cadru
+- [x] README: lista librăriilor și a tool-urilor AI, ce e generat de AI (pentru predare)
 - [ ] Tag `draft-h10` la 19:00 (cu B)
 
 **19:00–23:00**
-- [ ] Watermark audio per destinatar: `POST /watermark` + `POST /detect` (AudioSeal sau alternativă) — doar dacă B readuce pagina de detectare
-- [ ] Demucs (voce izolată) — merge pe Mac; pe Railway e greu (fără GPU), probabil rămâne opțional
+- [x] Watermark audio per destinatar: `POST /watermark` + `POST /detect` (AudioSeal sau alternativă) — doar dacă B readuce pagina de detectare
+- [ ] ~~Demucs~~ — renunțăm (nu e nevoie: transcrierea merge bine fără, iar pe Railway nu avem GPU)
 - [ ] (dacă decidem) endpoint pentru scriptul teaserului AI Twin (`POST /teaser-script`)
 
 **02:00–05:00**
@@ -80,7 +97,7 @@
 - [ ] **B**: pagina Scurgeri pe date reale: buton „Trimite preview” (destinatar) → `/watermark` → rând în `watermarks` + link semnat; upload fișier găsit → `/detect` cu `candidates` = toate `message_bits` ale piesei → arată destinatarul.
 
 - [x] **A**: clipurile de demo pre-generate + kitul de test pentru scurgeri, în bucket (lista în `worker/README.md` → „Materiale de demo”). README-ul principal: lista completă de tool-uri AI, librării, licențe.
-- [ ] **B**: pentru pasul 8 din demo, rândurile din `watermarks` pentru cele 3 preview-uri de test (valorile sunt în `worker/README.md`), ca pagina Scurgeri să arate destinatarul.
+- [x] ~~**B**: rândurile de test în `watermarks`~~ — nu mai e nevoie: pagina Scurgeri creează preview-urile direct din app. La demo: creăm 2–3 preview-uri live, tăiem 15 s din unul și îl urcăm. (Kitul din bucket rămâne ca rezervă.) (valorile sunt în `worker/README.md`), ca pagina Scurgeri să arate destinatarul.
 
 - [x] **A**: `POST /trends` — trenduri TikTok (Apify) + potrivire AI pe hook-uri, cu concept gata de randat. Detalii în `worker/README.md`.
 - [x] **Răzvan**: `APIFY_TOKEN` pe Railway (worker) — trenduri reale din RO, testat.
