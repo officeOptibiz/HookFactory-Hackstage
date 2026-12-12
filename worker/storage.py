@@ -12,13 +12,28 @@ def backend():
 
 def _client():
     import boto3
+    from botocore.config import Config
     return boto3.client(
         "s3",
         endpoint_url=os.getenv("S3_ENDPOINT") or None,
         region_name=os.getenv("S3_REGION") or "auto",
         aws_access_key_id=os.getenv("S3_ACCESS_KEY_ID"),
         aws_secret_access_key=os.getenv("S3_SECRET_ACCESS_KEY"),
+        # Supabase Storage (și R2) cer adresare path-style: <endpoint>/<bucket>/<key>
+        config=Config(s3={"addressing_style": "path"}, signature_version="s3v4",
+                      retries={"max_attempts": 5, "mode": "standard"}),
     )
+
+
+def check():
+    """Verifică accesul la bucket fără să scrie nimic (pentru /health și testul de pornire)."""
+    if backend() != "s3":
+        return {"backend": "local"}
+    try:
+        _client().list_objects_v2(Bucket=os.environ["S3_BUCKET"], Prefix="clips/", MaxKeys=1)
+        return {"backend": "s3", "ok": True}
+    except Exception as e:
+        return {"backend": "s3", "ok": False, "error": type(e).__name__}
 
 
 def put(local_path, key, content_type="video/mp4"):

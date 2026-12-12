@@ -81,7 +81,7 @@ def health():
         "transcribe": os.getenv("TRANSCRIBE_PROVIDER", "local"),
         "separate": os.getenv("SEPARATE_PROVIDER", "none"),
         "llm": llm_provider(),
-        "storage": storage.backend(),
+        "storage": storage.check(),
         "video_encoder": renderer.video_encoder(),
     }}
 
