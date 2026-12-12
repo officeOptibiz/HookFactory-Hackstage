@@ -110,6 +110,7 @@
 **Din plan**
 - [ ] Afișare `kind` (Refren / Drop / Strofă) și `reason` pe hook; hook-ul pe forma de undă
 - [x] QR spre pagina de aprobare (pentru jurat, la demo) *(B: la „Link de aprobare” apare și codul QR, generat local în browser — tokenul nu pleacă la vreun serviciu de QR; click pe cod / „QR mare” = ecran complet pentru proiector)*
+- [x] **B** — stare **Lansat / Nelansat** reală (`tracks.released`): bifă „Piesa e deja lansată” la încărcare + pe pagina piesei pastila cu buton „Marchează lansată / nelansată” (doar proprietarul, cu confirmare); filtrele din lista de piese o folosesc deja
 - [ ] Eticheta AI și costul per clip afișate (scoase în `0310c37` — de decis dacă revin)
 - [x] Buffer: clipul aprobat intră în coada contului de test (TikTok `optibizhackstage` + YouTube Shorts `Optibiz`, unul sau ambele deodată), cu descriere / tag-uri / titlu YouTube opționale
 - [x] **Pagina de scurgeri legată (B)**: `/leaks` creează preview-uri mp3 cu watermark per destinatar (worker `/watermark` → `add_watermark` în DB → link 24 h) și detectează din fișierul găsit (worker `/detect` cu toate watermark-urile ca candidați → destinatarul). Fără date exemplu.

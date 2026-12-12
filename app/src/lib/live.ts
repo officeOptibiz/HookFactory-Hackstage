@@ -132,14 +132,14 @@ type ConceptRow = { id: string; segment_id: string; template: string; on_screen_
 
 export type RenderState = "none" | "rendering" | "done";
 export type WorkspaceView = Workspace & {
-  status: Track["status"]; owned: boolean; assetCount: number;
+  status: Track["status"]; owned: boolean; assetCount: number; released: boolean;
   rendering: number; rendered: number; conceptState: Record<string, RenderState>;
 };
 
 export async function getWorkspace(trackId: string): Promise<WorkspaceView | null> {
   const sb = await db();
   const [{ data: t, error }, { data: concepts }, { data: clips }, { data: auth }, { count: assetCount }] = await Promise.all([
-    sb.from("tracks").select("id,title,status,analysis,owner_id,updated_at").eq("id", trackId).maybeSingle(),
+    sb.from("tracks").select("id,title,status,released,analysis,owner_id,updated_at").eq("id", trackId).maybeSingle(),
     sb.from("concepts").select("id,segment_id,template,on_screen_text,description,hashtags").eq("track_id", trackId).order("id"),
     sb.from("clips").select("status,storage_key,concept_id,updated_at").eq("track_id", trackId),
     sb.auth.getUser(),
@@ -190,6 +190,7 @@ export async function getWorkspace(trackId: string): Promise<WorkspaceView | nul
     title: t.title,
     status,
     owned: Boolean(auth.user && t.owner_id === auth.user.id),
+    released: Boolean(t.released),
     assetCount: assetCount ?? 0,
     rendering: rendering.length,
     rendered: done,

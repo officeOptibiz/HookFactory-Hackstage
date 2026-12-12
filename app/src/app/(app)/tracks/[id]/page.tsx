@@ -9,6 +9,7 @@ import { HookExplorer } from "./HookExplorer";
 import { AssetsPanel } from "./AssetsPanel";
 import { RenderButton } from "./RenderButton";
 import { StylePicker } from "./StylePicker";
+import { ReleaseToggle } from "./ReleaseToggle";
 import { TrackActions } from "./TrackActions";
 
 type Props = { params: Promise<{ id: string }> };
@@ -48,7 +49,7 @@ export default async function WorkspacePage({ params }: Props) {
         ) : null}
       </PageHead>
       <div className="wrap" style={{ gap: 8, marginTop: -12 }}>
-        <span className="pill pill-red">● NELANSAT</span>
+        <ReleaseToggle trackId={ws.trackId} released={ws.released} owned={ws.owned} />
         <span className="pill">Stocare privată · Supabase</span>
         <span className="pill mono">link semnat expiră în {ws.linkExpires}</span>
         {ws.bpm ? <span className="pill">{ws.duration} · {ws.bpm} BPM</span> : null}

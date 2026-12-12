@@ -35,3 +35,17 @@ export const DELETE = handle(async (_req, ctx: Ctx) => {
   if (error) throw error;
   return NextResponse.json({ ok: true, removed_files: keys.length });
 });
+
+/** PATCH { released: boolean } -> marks an own track as released / unreleased. */
+export const PATCH = handle(async (req: Request, ctx: Ctx) => {
+  if (dataMode === "mock") throw new HttpError(503, "mock mode");
+  const { id } = await ctx.params;
+  const { sb, user } = await requireUser();
+  const body = (await req.json().catch(() => null)) as { released?: unknown } | null;
+  if (typeof body?.released !== "boolean") throw new HttpError(400, "released must be true or false");
+  const { data, error } = await sb.from("tracks").update({ released: body.released })
+    .eq("id", id).eq("owner_id", user.id).select("id,released").maybeSingle();
+  if (error) throw error;
+  if (!data) throw new HttpError(404, "track not found");
+  return NextResponse.json({ track: data });
+});

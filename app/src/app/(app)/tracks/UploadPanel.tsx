@@ -23,6 +23,7 @@ export function UploadPanel() {
   const [title, setTitle] = useState("");
   const [artist, setArtist] = useState("");
   const [lyrics, setLyrics] = useState("");
+  const [released, setReleased] = useState(false);
   const [phase, setPhase] = useState<Phase>("idle");
   const [msg, setMsg] = useState<string | null>(null);
   const [over, setOver] = useState(false);
@@ -51,7 +52,7 @@ export function UploadPanel() {
       const res = await fetch("/api/tracks", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, artist, lyrics, filename: file.name }),
+        body: JSON.stringify({ title, artist, lyrics, filename: file.name, released }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || res.statusText);
@@ -111,6 +112,10 @@ export function UploadPanel() {
       <input id="up-artist" className="input" maxLength={200} placeholder="Artist (opțional)" value={artist} onChange={(e) => setArtist(e.target.value)} disabled={busy} />
       <label htmlFor="up-lyrics" className="sr-only">Versuri</label>
       <textarea id="up-lyrics" className="textarea" rows={3} placeholder="Versuri (opțional, ajută la găsirea hook-ului)" value={lyrics} onChange={(e) => setLyrics(e.target.value)} disabled={busy} />
+      <label className="row" style={{ gap: 8, fontSize: 13, cursor: "pointer" }}>
+        <input type="checkbox" checked={released} onChange={(e) => setReleased(e.target.checked)} disabled={busy} />
+        Piesa e deja lansată <span className="c-muted">(nebifat = nelansată, se poate schimba oricând de pe pagina piesei)</span>
+      </label>
       <div className="row" style={{ gap: 10 }}>
         <button type="button" className="btn" disabled={busy} onClick={() => { setFile(null); setPhase("idle"); setMsg(null); }}>Renunță</button>
         <button type="submit" className="btn btn-primary" style={{ flex: 1 }} disabled={busy || !title.trim()}>{busy ? "Se încarcă…" : "Încarcă și analizează"}</button>
