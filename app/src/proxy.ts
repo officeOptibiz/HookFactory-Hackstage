@@ -35,8 +35,14 @@ export async function proxy(req: NextRequest) {
     },
   });
   // Carries the refreshed / cleared Supabase cookies over to a redirect.
+  // In middleware Next parses the Location header as an absolute URL ("Invalid URL" → 500 on a relative one),
+  // so build it from the public host Railway forwards (req.url is the internal localhost address).
   const redirect = (to: URL) => {
-    const r = relativeRedirect(to);
+    const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
+    const proto = req.headers.get("x-forwarded-proto") ?? "https";
+    const r = host
+      ? NextResponse.redirect(new URL(`${to.pathname}${to.search}${to.hash}`, `${proto}://${host}`), 307)
+      : relativeRedirect(to);
     for (const c of pending) r.cookies.set(c.name, c.value, c.options);
     return r;
   };

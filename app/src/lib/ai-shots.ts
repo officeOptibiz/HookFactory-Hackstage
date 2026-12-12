@@ -81,3 +81,21 @@ export async function aiShotsJob(body: ReturnType<typeof aiBody>, tick?: () => P
   }
   throw new Error("cadrele AI: timp depășit (25 min)");
 }
+
+/**
+ * Signs the worker's AI shot keys (ai/<track_id>/...). Storage RLS has no rule for the ai/ folder, so
+ * they are signed with the secret key — only for keys under this track's folder, and only after the
+ * caller has checked the user may use this track.
+ */
+export async function signAiShots(trackId: string, keys: string[], ttl = 1800): Promise<string[]> {
+  const { supabaseAdmin } = await import("@/lib/supabase/admin");
+  const admin = supabaseAdmin();
+  if (!admin) throw new Error("SUPABASE_SECRET_KEY lipsește: nu pot semna cadrele AI");
+  const urls: string[] = [];
+  for (const k of keys) {
+    if (!k.startsWith(`ai/${trackId}/`) || k.includes("..")) continue;
+    const { data } = await admin.storage.from(env.storageBucket).createSignedUrl(k, ttl);
+    if (data?.signedUrl) urls.push(data.signedUrl);
+  }
+  return urls;
+}

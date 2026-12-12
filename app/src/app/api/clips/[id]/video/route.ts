@@ -34,6 +34,13 @@ export const GET = handle(async (req: Request, ctx: { params: Promise<{ id: stri
     if (!row?.storage_key) throw new HttpError(404, "clip not found");
     const { data } = await sb.storage.from(env.storageBucket).createSignedUrl(row.storage_key, ttl);
     signed = data?.signedUrl ?? null;
+    if (!signed) {
+      // RLS already allowed reading this clip row: sign with the secret key if the storage policy refused.
+      const admin = supabaseAdmin();
+      const { data: d2 } = admin ? await admin.storage.from(env.storageBucket).createSignedUrl(row.storage_key, ttl) : { data: null };
+      if (!d2?.signedUrl) console.error("video: cannot sign", id, row.storage_key);
+      signed = d2?.signedUrl ?? null;
+    }
   }
   if (!signed) throw new HttpError(404, "file missing in storage");
   return NextResponse.redirect(signed, { status: 302, headers: { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } });
