@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
 import { env } from "@/lib/env";
+import { applyHookEdit } from "@/lib/hooks";
 import { handle, HttpError } from "@/lib/http";
 import type { TrendsData } from "@/lib/trends";
 
@@ -23,14 +24,14 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   const body = (await req.json().catch(() => ({}))) as { refresh?: unknown; period?: unknown };
   const period = body.period === 30 || body.period === 120 ? body.period : 7;
 
-  const { data: t } = await sb.from("tracks").select("id,owner_id,status,title,artist,analysis").eq("id", id).maybeSingle();
+  const { data: t } = await sb.from("tracks").select("id,owner_id,status,title,artist,analysis,hook_edits").eq("id", id).maybeSingle();
   if (!t || t.owner_id !== user.id) throw new HttpError(404, "track not found");
   if (t.status !== "ANALYZED") throw new HttpError(409, "analizează piesa întâi");
   const a = (t.analysis ?? {}) as { segments?: Segment[]; words?: Word[] };
-  const segments = (a.segments ?? []).map((s) => ({
-    id: s.id, start_s: s.start_s, end_s: s.end_s, label: s.kind ?? null,
-    words: s.words?.length ? s.words : (a.words ?? []).filter((w) => w.start_s >= s.start_s && w.end_s <= s.end_s),
-  }));
+  const segments = (a.segments ?? []).map((raw) => {
+    const s = applyHookEdit(raw, t.hook_edits, a.words);
+    return { id: s.id, start_s: s.start_s, end_s: s.end_s, label: s.kind ?? null, words: s.words };
+  });
   if (!segments.length) throw new HttpError(409, "piesa nu are hook-uri");
 
   const res = await fetch(`${env.workerUrl.replace(/\/$/, "")}/trends`, {

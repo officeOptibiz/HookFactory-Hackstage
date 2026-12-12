@@ -111,7 +111,7 @@ export default async function WorkspacePage({ params }: Props) {
       ) : null}
 
       {ws.hooks.length ? (
-        <HookExplorer hooks={ws.hooks} concepts={ws.concepts} signals={ws.signals} axis={ws.axis} trackId={ws.trackId} canRender={ws.owned && ws.status === "ANALYZED"} conceptState={ws.conceptState} />
+        <HookExplorer hooks={ws.hooks} concepts={ws.concepts} signals={ws.signals} axis={ws.axis} trackId={ws.trackId} canRender={ws.owned && ws.status === "ANALYZED"} conceptState={ws.conceptState} timeline={ws.timeline} />
       ) : (
         <section className="card stack" style={{ padding: 24, gap: 8 }}>
           <h2 className="h2">Hook-uri</h2>

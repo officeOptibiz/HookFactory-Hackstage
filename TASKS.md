@@ -128,10 +128,10 @@
 Principiu: utilizatorul vede și modifică totul **înainte** să consume credite (cadre AI) sau timp de randare.
 
 1. **Hook-ul ajustabil pe waveform** — mânere de tras pentru început / sfârșit pe forma de undă (snap pe beat și pe începutul unui vers), lungime 6–30 s.
-   - [ ] **B (Mihnea):** mânere pe waveform + snap; la `/render` trimite `segment.start_s/end_s` noi + `words` tăiate din `track_words`.
+   - [x] **B (Mihnea)** *(gata: forma de undă reală (decodată din piesă în browser) cu mânere verzi pe hook-ul selectat, lipire pe beat / început de vers, 6–30 s, ← → pe mâner = 0,1 s; „Salvează hook-ul” → `tracks.hook_edits`; randarea, „Refă cu comentariul” și trendurile folosesc tăietura salvată, cu versurile recalculate din `analysis.words`; „Revino la tăietura din analiză”)*: mânere pe waveform + snap; la `/render` trimite `segment.start_s/end_s` noi + `words` tăiate din `track_words`.
    - [ ] **A:** endpoint `POST /snap` (opțional): primește start/end aproximative → întoarce cele mai apropiate beat-uri / începuturi de vers.
 2. **Ascultare înainte de randare** — buton ▶ care redă exact bucata selectată, ca să nu fie tăieturi greșite cu câteva secunde.
-   - [ ] **B:** player audio pe interval (`currentTime = start`, oprire la `end`), din fișierul piesei; fără worker.
+   - [x] **B** *(gata: „▶ Ascultă” redă exact bucata selectată, cu cursor pe forma de undă, se oprește singur la sfârșit)*: player audio pe interval (`currentTime = start`, oprire la `end`), din fișierul piesei; fără worker.
 3. **Textul pe ecran: sugerat de AI, editabil** — unde apare (sus / mijloc / jos, momentul) și ce scrie (header + versuri / fraze cheie).
    - [ ] **A:** `POST /text-plan` → `{header, cues: [{start_s, end_s, text, position}]}` din concept + versuri; `/render` acceptă `text_cues` care le înlocuiesc pe cele automate.
    - [ ] **B:** editor de text pe cronologie (modificare text, mutare, ștergere) + previzualizare cu poza / cadrul de fundal.

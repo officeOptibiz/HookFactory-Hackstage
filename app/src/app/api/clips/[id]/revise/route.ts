@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { env } from "@/lib/env";
+import { applyHookEdit } from "@/lib/hooks";
 import { handle, HttpError } from "@/lib/http";
 import { cleanStyle } from "@/lib/style";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -50,7 +51,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   try {
     const { data: old } = await db.from("clips").select("id,track_id,segment_id,concept_id,subtitles,style,spec,ai_mode,ai_shots").eq("id", id).single();
     if (!old) throw new Error("clip not found");
-    const { data: t } = await db.from("tracks").select("storage_key,analysis").eq("id", old.track_id).single();
+    const { data: t } = await db.from("tracks").select("storage_key,analysis,hook_edits").eq("id", old.track_id).single();
     if (!t) throw new Error("track not found");
     const analysis = (t.analysis ?? {}) as Analysis;
     const spec = (old.spec ?? {}) as Spec;
@@ -60,7 +61,9 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
     const concept = spec.concept ?? conceptRow;
     if (!concept) throw new Error("concept missing");
 
-    const base = spec.segment ?? (analysis.segments ?? []).find((s) => s.id === old.segment_id);
+    // The cut actually rendered: a previous revision's, else the hand-adjusted hook, else the analysis'.
+    const fromAnalysis = (analysis.segments ?? []).find((s) => s.id === old.segment_id);
+    const base = spec.segment ?? (fromAnalysis ? applyHookEdit(fromAnalysis, t.hook_edits, analysis.words) : undefined);
     if (!base) throw new Error(`segment ${old.segment_id} missing in analysis`);
     const segWords = (!spec.segment && (base as Segment).words?.length)
       ? (base as Segment).words!

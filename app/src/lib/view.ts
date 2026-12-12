@@ -9,7 +9,11 @@ export type TrackRow = {
   id: string; title: string; meta: string; cover: string; released: boolean;
   pipeline: { text: string; color: string }; clips: string; approved: string; activity: string;
 };
-export type Hook = { segmentId?: string; label: string; range: string; score: string; lyric: string; bars: [number, number]; why: string };
+export type Hook = {
+  segmentId?: string; label: string; range: string; score: string; lyric: string; bars: [number, number]; why: string;
+  /** effective cut (hand edit if any) and the analysis' original one */
+  startS?: number; endS?: number; origStartS?: number; origEndS?: number; edited?: boolean;
+};
 export type Concept = { id?: string; segmentId?: string; kind: string; title: string; desc: string; tags: string; overlay: string; tint: string; trend?: string | null };
 export type Workspace = {
   trackId: string; title: string; crumb: string; duration: string; bpm: number; linkExpires: string;

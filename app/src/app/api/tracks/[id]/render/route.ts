@@ -2,6 +2,7 @@ import { after, NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
 import { dataMode, env } from "@/lib/env";
 import { handle, HttpError } from "@/lib/http";
+import { applyHookEdit } from "@/lib/hooks";
 import { STALE_RENDER_MS } from "@/lib/live";
 import { cleanStyle, type ClipStyle } from "@/lib/style";
 
@@ -43,7 +44,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   const aiMode: AiMode | null = body.image === "mix" || body.image === "only" ? body.image : null;
   const idea = typeof body.idea === "string" && body.idea.trim() ? body.idea.trim().slice(0, 500) : null;
 
-  const { data: t } = await sb.from("tracks").select("id,owner_id,status,storage_key,analysis").eq("id", id).maybeSingle();
+  const { data: t } = await sb.from("tracks").select("id,owner_id,status,storage_key,analysis,hook_edits").eq("id", id).maybeSingle();
   if (!t || t.owner_id !== user.id) throw new HttpError(404, "track not found");
   if (t.status !== "ANALYZED") throw new HttpError(409, "track is not analyzed yet");
   const analysis = (t.analysis ?? {}) as Analysis;
@@ -104,11 +105,11 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
     for (const { clipId, concept, style } of jobs) {
       try {
         if (!audio?.signedUrl) throw new Error("audio file missing in storage");
-        const seg = (analysis.segments ?? []).find((s) => s.id === concept.segment_id);
-        if (!seg) throw new Error(`segment ${concept.segment_id} missing in analysis`);
-        const words = seg.words?.length
-          ? seg.words
-          : (analysis.words ?? []).filter((w) => w.start_s >= seg.start_s && w.end_s <= seg.end_s);
+        const raw = (analysis.segments ?? []).find((s) => s.id === concept.segment_id);
+        if (!raw) throw new Error(`segment ${concept.segment_id} missing in analysis`);
+        // Hook adjusted by hand on the waveform wins over the analysis' cut.
+        const seg = applyHookEdit(raw, t.hook_edits, analysis.words);
+        const words = seg.words;
 
         const worker = env.workerUrl.replace(/\/$/, "");
         // Step 1 (AI image only): generate the shots, keep them on the clip, sign them for /render.

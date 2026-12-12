@@ -1,24 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import type { Concept, Hook } from "@/lib/view";
+import { HookWaveform } from "./HookWaveform";
 import { RenderLauncher } from "./RenderLauncher";
 
-const BARS = 140;
-
-export function HookExplorer({ hooks, concepts, signals, axis, trackId, canRender, conceptState = {} }: { hooks: Hook[]; concepts: Concept[]; signals: { v: string; k: string }[]; axis: string[]; trackId?: string; canRender?: boolean; conceptState?: Record<string, "none" | "rendering" | "done"> }) {
+export function HookExplorer({ hooks, concepts, signals, axis, trackId, canRender, conceptState = {}, timeline }: { timeline?: { durationS: number; beats: number[]; wordStarts: number[] }; hooks: Hook[]; concepts: Concept[]; signals: { v: string; k: string }[]; axis: string[]; trackId?: string; canRender?: boolean; conceptState?: Record<string, "none" | "rendering" | "done"> }) {
   const [sel, setSel] = useState(0);
-
-  const bars = useMemo(() => {
-    const out: { h: string; c: string }[] = [];
-    for (let i = 0; i < BARS; i++) {
-      const v = 0.25 + 0.45 * Math.abs(Math.sin(i * 0.37) * Math.cos(i * 0.11)) + 0.3 * Math.abs(Math.sin(i * 1.7));
-      const k = hooks.findIndex((h) => i >= h.bars[0] && i < h.bars[1]);
-      const c = k === -1 ? "#2C2C36" : k === sel ? "var(--accent)" : "var(--violet)";
-      out.push({ h: `${Math.min(100, Math.round(v * 92 * (k === -1 ? 1 : 1.15)))}%`, c });
-    }
-    return out;
-  }, [hooks, sel]);
 
   const cur = hooks[sel];
   const shown = cur?.segmentId ? concepts.filter((c) => !c.segmentId || c.segmentId === cur.segmentId) : concepts;
@@ -37,14 +25,7 @@ export function HookExplorer({ hooks, concepts, signals, axis, trackId, canRende
           </div>
         </div>
 
-        <div>
-          <div className="waveform" role="img" aria-label={`Forma de undă, ${cur.label} evidențiat`}>
-            {bars.map((b, i) => <div key={i} style={{ height: b.h, background: b.c }} />)}
-          </div>
-          <div className="row-between mono" style={{ fontSize: 11, color: "var(--muted-2)", marginTop: 6 }}>
-            {axis.map((a) => <span key={a}>{a}</span>)}
-          </div>
-        </div>
+        <HookWaveform trackId={trackId} hooks={hooks} sel={sel} timeline={timeline} editable={Boolean(canRender)} axis={axis} />
 
         <div className="grid-3" style={{ gap: 12 }}>
           {hooks.map((h, k) => (
@@ -53,7 +34,7 @@ export function HookExplorer({ hooks, concepts, signals, axis, trackId, canRende
                 <span className="display" style={{ fontWeight: 600, fontSize: 15 }}>{h.label}</span>
                 <span className="mono" style={{ fontSize: 13, color: k === sel ? "var(--accent)" : "var(--violet-2)" }}>{h.score}</span>
               </span>
-              <span className="mono c-fg4" style={{ fontSize: 12 }}>{h.range}</span>
+              <span className="mono c-fg4" style={{ fontSize: 12 }}>{h.range}{h.edited ? " · ajustat" : ""}</span>
               <span style={{ fontSize: 13, color: "var(--fg-3)", lineHeight: 1.45 }}>„{h.lyric}”</span>
             </button>
           ))}

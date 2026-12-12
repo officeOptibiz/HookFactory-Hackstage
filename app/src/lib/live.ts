@@ -6,6 +6,7 @@ import type { ClipTile, Concept, Hook, JournalRow, MobileReview, ReviewItem, Rev
 import { C } from "./view";
 import { cleanStyle, styleLabel } from "./style";
 import type { TrendsData } from "./trends";
+import type { HookEdits } from "./hooks";
 import { defaultDescription, defaultYoutubeTitle, normalizeTags } from "./caption";
 import { env } from "./env";
 import { supabaseServer } from "./supabase/server";
@@ -17,7 +18,10 @@ type Segment = {
   id: string; rank: number; kind?: "chorus" | "drop" | "verse"; start_s: number; end_s: number; score: number; lyrics?: string; reason?: string;
   features?: { energy?: number; repetition?: number; vocal_density?: number };
 };
-type Analysis = { duration_s?: number; tempo_bpm?: number; segments?: Segment[]; transcribe_provider?: string };
+type Analysis = {
+  duration_s?: number; tempo_bpm?: number; segments?: Segment[]; transcribe_provider?: string;
+  beats_s?: number[]; words?: { w: string; start_s: number; end_s: number }[];
+};
 
 const COVERS = [C.violet, C.brown, C.navy, C.green];
 const KIND: Record<string, string> = { karaoke: "KARAOKE", pov: "POV", beat_montage: "MONTAJ" };
@@ -138,12 +142,14 @@ export type WorkspaceView = Workspace & {
   /** clips still generating their AI shots (worker /ai-shots, minutes) */
   aiGenerating: number;
   trends: TrendsData | null; trendsAt: string | null;
+  /** for the hook handles: snap on beats and on word starts */
+  timeline: { durationS: number; beats: number[]; wordStarts: number[] };
 };
 
 export async function getWorkspace(trackId: string): Promise<WorkspaceView | null> {
   const sb = await db();
   const [{ data: t, error }, { data: concepts }, { data: clips }, { data: auth }, { count: assetCount }] = await Promise.all([
-    sb.from("tracks").select("id,title,status,released,analysis,owner_id,updated_at,trends,trends_at").eq("id", trackId).maybeSingle(),
+    sb.from("tracks").select("id,title,status,released,analysis,owner_id,updated_at,trends,trends_at,hook_edits").eq("id", trackId).maybeSingle(),
     sb.from("concepts").select("id,segment_id,template,on_screen_text,description,hashtags,trend").eq("track_id", trackId).order("id"),
     sb.from("clips").select("status,storage_key,concept_id,updated_at,ai_phase").eq("track_id", trackId),
     sb.auth.getUser(),
@@ -158,15 +164,24 @@ export async function getWorkspace(trackId: string): Promise<WorkspaceView | nul
   const segs = segmentsOf(a);
   const dur = a?.duration_s ?? 0;
   const BARS = 140;
-  const hooks: Hook[] = segs.map((s) => ({
-    segmentId: s.id,
-    label: hookName(s),
-    range: hookRange(s),
-    score: s.score.toFixed(2),
-    lyric: s.lyrics ?? "",
-    bars: dur ? [Math.floor((s.start_s / dur) * BARS), Math.ceil((s.end_s / dur) * BARS)] : [0, 0],
-    why: s.reason ?? "",
-  }));
+  const edits = (t.hook_edits ?? {}) as HookEdits;
+  const hooks: Hook[] = segs.map((orig) => {
+    const e = edits[orig.id];
+    const s = e ? { ...orig, start_s: e.start_s, end_s: e.end_s } : orig;
+    const lyric = e
+      ? (a?.words ?? []).filter((w) => w.start_s >= s.start_s - 0.01 && w.end_s <= s.end_s + 0.15).map((w) => w.w.trim()).join(" ")
+      : orig.lyrics ?? "";
+    return {
+      segmentId: s.id,
+      label: hookName(s),
+      range: hookRange(s),
+      score: s.score.toFixed(2),
+      lyric,
+      bars: dur ? [Math.floor((s.start_s / dur) * BARS), Math.ceil((s.end_s / dur) * BARS)] : [0, 0],
+      why: s.reason ?? "",
+      startS: s.start_s, endS: s.end_s, origStartS: orig.start_s, origEndS: orig.end_s, edited: Boolean(e),
+    };
+  });
   const cs: Concept[] = ((concepts ?? []) as ConceptRow[]).map((c) => ({
     id: c.id,
     segmentId: c.segment_id,
@@ -201,6 +216,7 @@ export async function getWorkspace(trackId: string): Promise<WorkspaceView | nul
     aiGenerating: rendering.filter((c) => c.ai_phase === "shots").length,
     trends: (t.trends ?? null) as TrendsData | null,
     trendsAt: t.trends_at ?? null,
+    timeline: { durationS: dur, beats: (a?.beats_s ?? []).map((b) => Math.round(b * 1000) / 1000), wordStarts: (a?.words ?? []).map((w) => Math.round(w.start_s * 1000) / 1000) },
     rendered: done,
     conceptState,
     crumb: t.owner_id ? "Piese" : "Piese / Demo",
