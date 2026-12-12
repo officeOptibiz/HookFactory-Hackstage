@@ -1,9 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ClipStyle } from "@/lib/style";
 import { closeRenderPanel, useRenderPanel, type ImageMode } from "@/lib/style-store";
+import type { TextPlan } from "@/lib/text-plan";
+import { TextEditor } from "./TextEditor";
 
 type PanelConcept = { id: string; segmentId?: string; kind: string; title: string; overlay: string; trend?: string | null };
 type PanelHook = { segmentId?: string; label: string; range: string };
@@ -54,6 +56,12 @@ function Panel({ trackId, concepts, hooks, conceptState, assetCount, preset }: {
   const [style, setStyle] = useState<ClipStyle>({});
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [textMode, setTextMode] = useState<"auto" | "edit">("auto");
+  const [textPlan, setTextPlan] = useState<TextPlan | null>(null);
+  const onTextChange = useCallback((p: TextPlan | null) => setTextPlan(p), []);
+  // text on the timeline belongs to one cut: only with a single concept
+  const textConcept = preset.kind !== "trend" && picked.length === 1 ? picked[0] : null;
+  const editingText = textMode === "edit" && Boolean(textConcept);
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === "Escape" && !busy) closeRenderPanel(); };
@@ -109,6 +117,7 @@ function Panel({ trackId, concepts, hooks, conceptState, assetCount, preset }: {
           ...(idea ? { idea } : {}),
           ...(lookMode === "custom" ? { style } : {}),
           ...(image !== "video" ? { image } : {}),
+          ...(editingText && textConcept && textPlan ? { texts: { [textConcept]: textPlan } } : {}),
         }),
       });
       const data = await res.json().catch(() => null);
@@ -237,12 +246,26 @@ function Panel({ trackId, concepts, hooks, conceptState, assetCount, preset }: {
           </details>
         </section>
 
+        {/* 3b. On-screen text, edited on the timeline */}
+        {preset.kind !== "trend" ? (
+          <section className="stack-sm" style={{ gap: 10 }}>
+            <span className="label">Textul pe ecran</span>
+            <div className="wrap" style={{ gap: 6, alignItems: "center" }}>
+              <button type="button" {...seg(!editingText)} onClick={() => setTextMode("auto")}>Automat (titlu + versuri)</button>
+              <button type="button" {...seg(editingText)} disabled={!textConcept} onClick={() => setTextMode("edit")}>Editează textul</button>
+              {!textConcept ? <span className="c-muted" style={{ fontSize: 12 }}>alege un singur concept ca să editezi textul</span> : null}
+            </div>
+            {editingText && textConcept ? <TextEditor key={textConcept} trackId={trackId} conceptId={textConcept} onChange={onTextChange} /> : null}
+          </section>
+        ) : null}
+
         {/* 4. Summary */}
         <section className="stack-sm" style={{ gap: 10, paddingTop: 16, borderTop: "1px solid var(--line)" }}>
           <span className="label">4 · Rezumat</span>
           <div style={{ fontSize: 15 }}>
             <b>{n} {n === 1 ? "clip" : "clipuri"}</b> · {IMAGE.find((o) => o.v === image)!.label}
             {" · "}{lookMode === "last" ? "aspect ca la ultima randare" : Object.keys(style).length ? "aspect personalizat" : "aspect implicit"}
+            {editingText && textPlan ? ` · text editat (${textPlan.text_cues.length} ${textPlan.text_cues.length === 1 ? "replică" : "replici"})` : ""}
             {" · "}{minutes(time)}{cost ? ` · cost estimat ${money(cost)}` : " · fără cost AI"}
           </div>
           {over ? <div role="alert" className="c-red" style={{ fontSize: 13 }}>Cu {IMAGE.find((o) => o.v === image)!.label.toLowerCase()} merg cel mult {cap} clipuri odată (plafon de cadre AI pe zi). Alege mai puține concepte.</div> : null}

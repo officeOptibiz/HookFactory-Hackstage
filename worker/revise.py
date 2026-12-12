@@ -98,7 +98,7 @@ def plan(feedback, concept, style, segment):
             "description": concept.get("description"),
             "durata_s": round(segment["end_s"] - segment["start_s"], 1),
             "versuri": [" ".join(w["w"] for w in ln) for ln in lines],
-            "stil_actual": style or "implicit",
+            "stil_actual": {k: v for k, v in (style or {}).items() if k not in ("text_cues", "header_text")} or "implicit",
         },
     }, ensure_ascii=False)
 
@@ -165,6 +165,12 @@ def apply(p, concept, style, segment, track_words=None, track_duration=None):
     source = track_words if track_words else words
     new_words = [w for w in source if w["start_s"] >= start - 0.05 and w["end_s"] <= end + 0.05]
     new_segment = dict(segment, start_s=round(start, 3), end_s=round(end, 3), words=new_words)
+    # textul editat de om pe cronologie: timpii lui sunt relativi la tăietura veche → la tăietură nouă revin
+    # versurile automate; titlul editat cedează dacă AI-ul schimbă textul de ecran
+    if "text_cues" in new_style and (new_segment["start_s"], new_segment["end_s"]) != (round(float(segment["start_s"]), 3), round(float(segment["end_s"]), 3)):
+        new_style.pop("text_cues")
+    if "header_text" in new_style and p["concept"].get("on_screen_text"):
+        new_style.pop("header_text")
     return new_concept, new_style, new_segment
 
 

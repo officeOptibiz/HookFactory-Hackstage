@@ -69,6 +69,10 @@ class Look:
         self.lyrics_y = LYRICS_Y.get(pos, default_y)
         self.progress = bool(st.get("progress_bar", True))
         self.zoom = bool(st.get("beat_zoom", True))
+        # text editat de om (editorul de pe cronologie): înlocuiește titlul conceptului / versurile automate
+        ht = st.get("header_text")
+        self.header_text = ht.strip()[:160] if isinstance(ht, str) else None
+        self.cues = _cues(st.get("text_cues"))
 
     @property
     def fill(self):
@@ -77,6 +81,41 @@ class Look:
     @property
     def dim(self):
         return self.text + (150,)
+
+
+MAX_CUES = 40
+
+
+def _cues(raw):
+    """`text_cues`: [{start_s, end_s, text, position top|middle|bottom, words?}] cu timpi relativi la începutul
+    clipului. `words` (opțional, [{w, start_s, end_s}] relativi) = versul neatins → evidențiere pe cuvânt.
+    None dacă lipsește (atunci versurile sunt automate); listă goală = fără text pe cronologie."""
+    if not isinstance(raw, list):
+        return None
+    out = []
+    for c in raw[:MAX_CUES]:
+        if not isinstance(c, dict):
+            continue
+        try:
+            a, b = max(0.0, float(c.get("start_s"))), float(c.get("end_s"))
+        except (TypeError, ValueError):
+            continue
+        text = strip_unsupported(str(c.get("text") or ""))[:140]
+        if not text or b - a < 0.1:
+            continue
+        pos = c.get("position") if c.get("position") in LYRICS_Y else "bottom"
+        words = None
+        if isinstance(c.get("words"), list):
+            try:
+                words = [{"w": str(w["w"]), "start_s": float(w["start_s"]), "end_s": float(w["end_s"])}
+                         for w in c["words"] if isinstance(w, dict)]
+            except (KeyError, TypeError, ValueError):
+                words = None
+            # cuvintele contează doar dacă formează exact textul (altfel textul a fost editat)
+            if words and " ".join(w["w"] for w in words).split() != text.split():
+                words = None
+        out.append({"start_s": a, "end_s": b, "text": text, "position": pos, "words": words or None})
+    return sorted(out, key=lambda c: c["start_s"])
 
 
 def _hex(v):
@@ -246,7 +285,7 @@ def draw_header(d, text, style, lk):
             d.text((CX - f.getlength(t) / 2, 250 + k * lh), t, font=f, fill=lk.fill, stroke_width=5, stroke_fill=STROKE)
 
 
-def draw_lyrics(d, phrase_words, sung, style, lk, pop=False, highlight=True):
+def draw_lyrics(d, phrase_words, sung, style, lk, pop=False, highlight=True, y=None):
     """Fraza curentă. Cuvântul cântat acum: casetă colorată (mărită scurt la început = „pop”);
     cele deja cântate: alb; cele care urmează: alb estompat. Fără `highlight`: toată fraza albă."""
     if not phrase_words:
@@ -260,7 +299,7 @@ def draw_lyrics(d, phrase_words, sung, style, lk, pop=False, highlight=True):
     if path == FONT_SETS["anton"][0] and style != "montage":
         words = [w.upper() for w in words]
         size = int(size * 1.25)
-    size, y_center = int(size * lk.scale), lk.lyrics_y
+    size, y_center = int(size * lk.scale), (y if y is not None else lk.lyrics_y)
     f, lines = fit(" ".join(words), path, size, SAFE_W - int(size * 0.4), max_lines)
     lh = int(f.size * 1.32)
     space = f.getlength(" ") + f.size * 0.12        # puțin aer, ca să încapă caseta
@@ -327,8 +366,79 @@ def chunk(ph, n):
     return out
 
 
+def write_concat(tmp, entries):
+    lst = tmp / "overlay.txt"
+    lines = [f"file '{p}'\nduration {d:.4f}" for p, d in entries]
+    lines.append(f"file '{entries[-1][0]}'")  # concat demuxer ignoră durata ultimei intrări
+    lst.write_text("\n".join(lines) + "\n")
+    return lst
+
+
+def overlay_cues(tmp, header, style, lk, dur):
+    """Ca overlay_track, dar textul vine din editor (lk.cues): fiecare replică la poziția și în intervalul ei.
+    Replicile cu `words` (versul neatins) păstrează evidențierea pe cuvânt; cele editate apar întregi."""
+    cues = []
+    for c in lk.cues:
+        if c["start_s"] < dur:
+            cues.append(dict(c, end_s=min(c["end_s"], dur)))
+    word_mode = lk.lyrics == "word"
+    cuts = {0.0, dur}
+    for c in cues:
+        cuts |= {c["start_s"], c["end_s"]}
+        if word_mode and c["words"]:
+            for w in c["words"]:
+                t = min(dur, max(0.0, w["start_s"]))
+                cuts |= {t, min(dur, t + POP_S)}
+    cuts = sorted(x for x in cuts if 0 <= x <= dur)
+
+    ys = sorted({LYRICS_Y[c["position"]] for c in cues})
+    if style == "montage" or not ys:
+        base = shade(style, None, False)
+    else:
+        base = shade(style, ys[0], True)
+        for y in ys[1:]:   # bandă întunecată și în jurul celorlalte poziții (fără banda de sus a karaoke-ului)
+            base = Image.alpha_composite(base, shade("pov", y, True))
+
+    cache, entries = {}, []
+    for t0, t1 in zip(cuts, cuts[1:]):
+        if t1 - t0 < 1 / FPS:
+            if entries:
+                entries[-1][1] += t1 - t0
+            continue
+        mid = (t0 + t1) / 2
+        key = []
+        for k, c in enumerate(cues):
+            if c["start_s"] <= mid < c["end_s"]:
+                if word_mode and c["words"]:
+                    started = [w for w in c["words"] if w["start_s"] <= mid]
+                    pop = bool(started) and mid - started[-1]["start_s"] < POP_S
+                    key.append((k, len(started), pop))
+                else:
+                    key.append((k, 0, False))
+        key = tuple(key)
+        if key not in cache:
+            img = base.copy()
+            d = ImageDraw.Draw(img)
+            if style != "montage" or not key:
+                draw_header(d, header, style, lk)
+            for k, sung, pop in key:
+                c = cues[k]
+                ws = c["words"] if (word_mode and c["words"]) else [{"w": t} for t in c["text"].split()]
+                draw_lyrics(d, ws, sung, style, lk, pop=pop, highlight=bool(word_mode and c["words"]),
+                            y=LYRICS_Y[c["position"]])
+            path = tmp / f"ov_{len(cache):03d}.png"
+            img.save(path, compress_level=1)
+            cache[key] = path
+        entries.append([cache[key], t1 - t0])
+    return write_concat(tmp, entries)
+
+
 def overlay_track(tmp, seg, header, style, lk, dur):
     """PNG-uri transparente + lista pentru demuxer-ul concat (fiecare cu durata lui)."""
+    if lk.header_text is not None:
+        header = lk.header_text
+    if lk.cues is not None:
+        return overlay_cues(tmp, header, style, lk, dur)
     start = seg["start_s"]
     ph = phrases(seg.get("words") or [], start, seg["end_s"]) if lk.lyrics != "none" else []
     if style == "montage":

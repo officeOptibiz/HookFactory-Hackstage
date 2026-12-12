@@ -5,6 +5,7 @@ import { handle, HttpError } from "@/lib/http";
 import { applyHookEdit } from "@/lib/hooks";
 import { STALE_RENDER_MS } from "@/lib/live";
 import { cleanStyle, type ClipStyle } from "@/lib/style";
+import { cleanPlan } from "@/lib/text-plan";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 900;
@@ -26,7 +27,9 @@ type AiShot = { storage_key: string; ce_arata?: string | null };
 
 /**
  * POST { concept_ids?: string[], subtitles?: "word" | "phrase", style?: ClipStyle,
- *        image?: "video" | "mix" | "only", idea?: string } -> 202 { clips: [...] }
+ *        image?: "video" | "mix" | "only", idea?: string,
+ *        texts?: { [concept_id]: { header_text, text_cues } } } -> 202 { clips: [...] }
+ * texts: on-screen text edited on the timeline (lib/text-plan.ts), merged into that concept's style.
  * image "mix" / "only": for each clip the worker first generates AI shots (POST /ai-shots,
  * minutes; the clip shows "se generează cadrele AI…"), then renders with ai_shot_urls + ai_mode.
  * Without concept_ids: every concept of the track. For each concept, start_render()
@@ -39,7 +42,8 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   if (!env.workerUrl || !env.workerToken) throw new HttpError(503, "worker not configured (WORKER_URL / WORKER_TOKEN)");
   const { id } = await ctx.params;
   const { sb, user } = await requireUser();
-  const body = (await req.json().catch(() => ({}))) as { concept_ids?: unknown; subtitles?: unknown; style?: unknown; image?: unknown; idea?: unknown };
+  const body = (await req.json().catch(() => ({}))) as { concept_ids?: unknown; subtitles?: unknown; style?: unknown; image?: unknown; idea?: unknown; texts?: unknown };
+  const texts = body.texts && typeof body.texts === "object" ? (body.texts as Record<string, unknown>) : {};
   const subtitles = body.subtitles === "phrase" ? "phrase" : "word";
   const aiMode: AiMode | null = body.image === "mix" || body.image === "only" ? body.image : null;
   const idea = typeof body.idea === "string" && body.idea.trim() ? body.idea.trim().slice(0, 500) : null;
@@ -80,7 +84,20 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   // Open the clips first, so the UI shows them in RENDERING right away.
   const jobs: { clipId: string; concept: ConceptRow; style: ClipStyle | null }[] = [];
   for (const c of (concepts as ConceptRow[]).slice(0, MAX_PER_CALL)) {
-    const style = explicit ? picked : lastStyle.get(c.id) ?? null;
+    let style = explicit ? picked : lastStyle.get(c.id) ?? null;
+    const raw = (analysis.segments ?? []).find((s) => s.id === c.segment_id);
+    const cut = raw ? applyHookEdit(raw, t.hook_edits, analysis.words) : null;
+    const span: [number, number] | null = cut ? [cut.start_s, cut.end_s] : null;
+    const plan = cut ? cleanPlan(texts[c.id], cut.end_s - cut.start_s) : null;
+    if (plan && span) {
+      style = { ...(style ?? {}), header_text: plan.header_text, text_cues: plan.text_cues, text_span: span };
+    } else if (style?.text_cues && (!span || !style.text_span || Math.abs(style.text_span[0] - span[0]) > 0.01 || Math.abs(style.text_span[1] - span[1]) > 0.01)) {
+      // cues made for another cut of the hook: back to the automatic lyrics
+      const rest = { ...style };
+      delete rest.text_cues;
+      delete rest.text_span;
+      style = Object.keys(rest).length ? rest : null;
+    }
     const { data, error } = await sb.rpc("start_render", { p_track_id: id, p_concept_id: c.id, p_subtitles: subtitles, p_style: style, p_ai_mode: aiMode });
     if (error) {
       if (error.code === "22023") continue; // already rendering
