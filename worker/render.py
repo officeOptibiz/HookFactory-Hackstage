@@ -22,8 +22,10 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 W, H, FPS = 1080, 1920, 30
-FONT_BOLD = os.getenv("RENDER_FONT", "/System/Library/Fonts/Supplemental/Arial Bold.ttf")
-FONT_IMPACT = os.getenv("RENDER_FONT_DISPLAY", "/System/Library/Fonts/Supplemental/Impact.ttf")
+FONTS = Path(__file__).resolve().parent / "fonts"  # incluse în repo (OFL), merg identic pe Mac și pe Railway
+FONT_BOLD = os.getenv("RENDER_FONT", str(FONTS / "Poppins-ExtraBold.ttf"))
+FONT_TEXT = os.getenv("RENDER_FONT_TEXT", str(FONTS / "Poppins-Bold.ttf"))
+FONT_IMPACT = os.getenv("RENDER_FONT_DISPLAY", str(FONTS / "Anton-Regular.ttf"))
 VIDEO_EXT = {".mp4", ".mov", ".m4v", ".webm", ".mkv"}
 SUNG, UNSUNG, STROKE = (255, 214, 10, 255), (255, 255, 255, 255), (0, 0, 0, 255)
 PHRASE_GAP = 0.35   # pauză (s) care desparte două fraze
@@ -334,7 +336,7 @@ def render(audio_path, seg, concept, assets, out_path, subtitles="word", seed=0)
             f"[{a_idx}:a]afade=t=in:d=0.15,afade=t=out:st={max(0.0, dur - 0.8):.3f}:d=0.8[a]",
         ]
         enc = video_encoder()
-        venc = ["-c:v", enc, "-b:v", "8M"] if enc != "libx264" else ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20"]
+        venc = ["-c:v", enc, "-b:v", "8M"] if enc != "libx264" else ["-c:v", "libx264", "-preset", os.getenv("X264_PRESET", "veryfast"), "-crf", "21"]
         out_path = Path(out_path)
         out_path.parent.mkdir(parents=True, exist_ok=True)
         run(["ffmpeg", "-hide_banner", "-y", *inputs, "-filter_complex", ";".join(filters),
