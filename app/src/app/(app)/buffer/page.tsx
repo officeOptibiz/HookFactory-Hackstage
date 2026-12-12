@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Coada Buffer" };
 export const dynamic = "force-dynamic";
 
 const TZ = "Europe/Bucharest";
-const SERVICE: Record<string, string> = { tiktok: "TikTok", instagram: "Instagram", youtube: "YouTube", facebook: "Facebook" };
+const SERVICE: Record<string, string> = { tiktok: "TikTok", instagram: "Instagram", youtube: "YouTube Shorts", facebook: "Facebook" };
 const dayKey = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: TZ });
 const hm = (iso: string) => new Date(iso).toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit", timeZone: TZ });
 const when = (iso: string) => new Date(iso).toLocaleString("ro-RO", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: TZ });
@@ -37,7 +37,7 @@ export default async function BufferPage() {
   }
 
   // Our clip for each Buffer post (thumbnail + title).
-  const byPost = new Map(clips.filter((c) => c.bufferPostId).map((c) => [c.bufferPostId as string, c]));
+  const byPost = new Map(clips.flatMap((c) => (c.bufferPostId ?? "").split(",").filter(Boolean).map((id) => [id, c] as const)));
   const toSend = clips.filter((c) => c.status === "APPROVED" && c.owned && c.video);
 
   // Next 7 days, Bucharest time.
@@ -78,7 +78,7 @@ export default async function BufferPage() {
         {channels.length || bufferError ? null : <div className="c-muted" style={{ fontSize: 13 }}>Niciun canal conectat în Buffer.</div>}
         <PublishPanel
           channels={channels.map((c) => ({ id: c.id, name: c.name, service: c.service, isDisconnected: c.isDisconnected }))}
-          clips={channels.length ? toSend.map((c) => ({ id: c.id, title: c.title, track: c.track, overlay: c.overlay, bg: c.bg, video: c.video, duration: c.duration, defaultText: c.defaultText, defaultTags: c.defaultTags })) : []}
+          clips={channels.length ? toSend.map((c) => ({ id: c.id, title: c.title, track: c.track, overlay: c.overlay, bg: c.bg, video: c.video, duration: c.duration, defaultText: c.defaultText, defaultTags: c.defaultTags, defaultYtTitle: c.defaultYtTitle })) : []}
         />
       </section>
 

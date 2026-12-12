@@ -13,6 +13,12 @@ export function defaultDescription(c: { overlay?: string | null; artist?: string
   return [c.overlay, [c.artist, c.title].filter(Boolean).join(" — ")].filter(Boolean).join("\n\n");
 }
 
+/** Default YouTube title: "artist — title · on-screen text", max 100 chars. */
+export function defaultYoutubeTitle(c: { overlay?: string | null; artist?: string | null; title?: string | null }): string {
+  const head = [c.artist, c.title].filter(Boolean).join(" — ");
+  return [head, c.overlay?.replace(/\s+/g, " ").trim()].filter(Boolean).join(" · ").slice(0, 100);
+}
+
 export function buildCaption(description: string, tags: string): string {
   return [description.trim(), tags.trim()].filter(Boolean).join("\n\n").slice(0, 2200);
 }
