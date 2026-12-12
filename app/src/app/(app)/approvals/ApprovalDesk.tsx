@@ -7,7 +7,7 @@ import { ClipVideo } from "@/components/ClipVideo";
 import { ShareLink } from "@/components/ShareLink";
 import { PageHead, Tile } from "@/components/ui";
 import { sendDecision } from "@/lib/client-api";
-import type { ReviewItem, ReviewState } from "@/lib/demo";
+import type { ReviewItem, ReviewState } from "@/lib/view";
 
 const STATE: Record<ReviewState, { label: string; cls: string }> = {
   pending: { label: "PENDING", cls: "pill-amber" },
@@ -88,7 +88,6 @@ export function ApprovalDesk({ track, trackId, live, initial }: { track: string;
             <div style={{ fontSize: 14, color: "#B4B4BE", lineHeight: 1.55 }}>{cur.desc}</div>
             <div className="grid-3 keep">
               <Tile k="Hook" v={cur.range} size={13} />
-              <Tile k="Cost" v={cur.cost} size={13} />
               <Tile k="Platforme" v={<span style={{ fontFamily: "var(--font-body)" }}>TikTok, Reels</span>} size={13} />
             </div>
             <div className="sub">{cur.tags}</div>
@@ -115,7 +114,7 @@ export function ApprovalDesk({ track, trackId, live, initial }: { track: string;
           ) : (
             <div className={`decision ${cur.state === "approved" ? "decision-ok" : "decision-no"}`}>
               <span style={{ fontSize: 14, fontWeight: 500 }}>
-                {cur.state === "approved" ? "Aprobat · intră în coada Buffer, vineri 19:00" : "Respins · revine în DRAFT cu comentariul"}
+                {cur.state === "approved" ? "Aprobat · gata de publicare" : "Respins · revine în DRAFT cu comentariul"}
               </span>
               <button type="button" className="btn btn-sm" style={{ height: 40 }} onClick={() => decide("pending")}>Anulează</button>
             </div>

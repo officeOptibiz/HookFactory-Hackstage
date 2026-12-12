@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
+import { AutoRefresh, ClipGrid } from "@/components/ClipGrid";
 import { ShareLink } from "@/components/ShareLink";
 import { PageHead } from "@/components/ui";
-import { getWorkspace } from "@/lib/data";
-import { dataMode } from "@/lib/env";
+import { getTrackClips, getWorkspace } from "@/lib/data";
 import { HookExplorer } from "./HookExplorer";
 import { AssetsPanel } from "./AssetsPanel";
 import { RenderButton } from "./RenderButton";
@@ -24,19 +25,25 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function WorkspacePage({ params }: Props) {
-  const ws = await getWorkspace((await params).id);
+  const id = (await params).id;
+  const [ws, gallery] = await Promise.all([getWorkspace(id), getTrackClips(id)]);
   if (!ws) notFound();
-  const live = dataMode === "live";
+  const clips = gallery?.clips ?? [];
+  const busy = ws.rendering > 0 || ws.status === "ANALYZING";
 
   return (
     <div className="stack main-narrow" style={{ gap: 24 }}>
       <PageHead crumb={ws.crumb} title={ws.title} xl>
-        {live ? <ShareLink trackId={ws.trackId} /> : <button type="button" className="btn">Trimite spre aprobare</button>}
-        {live && ws.owned ? <TrackActions trackId={ws.trackId} status={ws.status} /> : null}
-        {ws.hooks.length && ws.concepts.length ? (
-          live && ws.owned
-            ? <RenderButton trackId={ws.trackId} label={`Randează ${Math.min(ws.concepts.length, 9)} clipuri`} className="btn btn-primary" />
-            : <button type="button" className="btn btn-primary">Randează {ws.concepts.length} clipuri</button>
+        <ShareLink trackId={ws.trackId} />
+        {ws.owned ? <TrackActions trackId={ws.trackId} status={ws.status} rendering={ws.rendering > 0} /> : null}
+        {ws.owned && ws.status === "ANALYZED" && ws.hooks.length && ws.concepts.length ? (
+          <RenderButton
+            trackId={ws.trackId}
+            label={`Randează ${Math.min(ws.concepts.length, 9)} clipuri`}
+            busyLabel={`În randare · ${ws.rendering} rămase`}
+            state={ws.rendering > 0 ? "rendering" : ws.rendered > 0 ? "done" : "none"}
+            className="btn btn-primary"
+          />
         ) : null}
       </PageHead>
       <div className="wrap" style={{ gap: 8, marginTop: -12 }}>
@@ -58,10 +65,25 @@ export default async function WorkspacePage({ params }: Props) {
         ))}
       </section>
 
-      {live && ws.owned ? <AssetsPanel trackId={ws.trackId} count={ws.assetCount} /> : null}
+      <AutoRefresh active={busy} />
+
+      {clips.length ? (
+        <section className="card stack" style={{ padding: 24, gap: 16 }} aria-label="Clipuri randate">
+          <div className="row-between" style={{ alignItems: "baseline" }}>
+            <h2 className="h2">Clipuri randate</h2>
+            <span className="row" style={{ gap: 12 }}>
+              <span className="sub">{ws.rendered} gata{ws.rendering ? ` · ${ws.rendering} în randare` : ""}</span>
+              <Link href={`/clips/${ws.trackId}`} className="btn btn-sm">Vezi toate</Link>
+            </span>
+          </div>
+          <ClipGrid clips={clips.slice(0, 9)} narrow />
+        </section>
+      ) : null}
+
+      {ws.owned ? <AssetsPanel trackId={ws.trackId} count={ws.assetCount} /> : null}
 
       {ws.hooks.length ? (
-        <HookExplorer hooks={ws.hooks} concepts={ws.concepts} signals={ws.signals} axis={ws.axis} trackId={ws.trackId} canRender={live && ws.owned && ws.status === "ANALYZED"} />
+        <HookExplorer hooks={ws.hooks} concepts={ws.concepts} signals={ws.signals} axis={ws.axis} trackId={ws.trackId} canRender={ws.owned && ws.status === "ANALYZED"} conceptState={ws.conceptState} />
       ) : (
         <section className="card stack" style={{ padding: 24, gap: 8 }}>
           <h2 className="h2">Hook-uri</h2>

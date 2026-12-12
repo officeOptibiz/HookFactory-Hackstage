@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Logo, PlayIcon } from "@/components/Icon";
 import { ClipVideo } from "@/components/ClipVideo";
 import { sendDecision } from "@/lib/client-api";
-import type { MobileReview, ReviewState } from "@/lib/demo";
+import type { MobileReview, ReviewState } from "@/lib/view";
 
 export function MobileApprove({ token, review }: { token: string; review: MobileReview }) {
   const [s, setS] = useState<ReviewState>(review.state ?? "pending");
@@ -57,7 +57,6 @@ export function MobileApprove({ token, review }: { token: string; review: Mobile
 
       <div className="wrap" style={{ gap: 6 }}>
         {review.tags.map((t) => <span key={t} className="pill pill-plain">{t}</span>)}
-        <span className="pill pill-plain mono">{review.cost}</span>
       </div>
 
       {s === "pending" ? (
@@ -71,10 +70,10 @@ export function MobileApprove({ token, review }: { token: string; review: Mobile
         </>
       ) : (
         <div className={`stack-sm ${ok ? "decision-ok" : "decision-no"}`} style={{ marginTop: "auto", padding: 16, borderRadius: 14, gap: 6 }}>
-          <div className="display" style={{ fontSize: 17, fontWeight: 600 }}>{ok ? "Aprobat · programat în Buffer" : "Respins"}</div>
+          <div className="display" style={{ fontSize: 17, fontWeight: 600 }}>{ok ? "Aprobat" : "Respins"}</div>
           <div style={{ fontSize: 13, color: "var(--fg-3)", lineHeight: 1.45 }}>
             {ok
-              ? "Clipul intră în coada Buffer pentru vineri, 19:00. Link-ul temporar e doar pentru clip, nu pentru piesă."
+              ? "Decizia a fost înregistrată. Link-ul temporar e doar pentru clipuri, nu pentru piesă."
               : "Clipul revine în DRAFT cu comentariul tău. Echipa primește notificare."}
           </div>
           <div className="row" style={{ gap: 8, marginTop: 4 }}>

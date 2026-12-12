@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { DEMO_TRACK_ID } from "@/lib/routes";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { Logo } from "../Icon";
 
@@ -70,7 +69,9 @@ export function Landing() {
   const [note, setNote] = useState<string | null>(null);
 
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("auth") === "error") setErr("Link-ul de conectare a expirat sau a fost deja folosit.");
+    const a = new URLSearchParams(window.location.search).get("auth");
+    if (a === "error") setErr("Link-ul de conectare a expirat sau a fost deja folosit.");
+    if (a === "expired") setNote("Ai fost deconectat după o oră de inactivitate. Intră din nou.");
   }, []);
 
   const send = async (e: React.FormEvent) => {
@@ -80,6 +81,7 @@ export function Landing() {
     const sb = supabaseBrowser();
     if (!sb) { setSent(true); return; } // mock mode: no auth backend
     const next = new URLSearchParams(window.location.search).get("next") || "/tracks";
+    document.cookie = "hf_seen=; Max-Age=0; path=/"; // fresh idle timer for the new session
     const redirect = `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`;
     setBusy(true);
     try {
@@ -192,7 +194,6 @@ export function Landing() {
                   <div style={{ fontSize: 14, color: "#B4B4BE", lineHeight: 1.55 }}>
                     Ți-am trimis un link de conectare{email ? <> la <b>{email}</b></> : null}. Merge o singură dată.
                   </div>
-                  {supabaseBrowser() ? null : <Link href={`/tracks/${DEMO_TRACK_ID}`} className="btn btn-primary btn-lift" style={{ height: 48 }}>Deschide aplicația (demo)</Link>}
                   <button type="button" className="btn" style={{ background: "transparent", color: "var(--fg-3)" }} onClick={() => setSent(false)}>Folosește alt email</button>
                 </div>
               )}

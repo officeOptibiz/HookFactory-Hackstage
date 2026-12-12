@@ -9,10 +9,7 @@ export default async function JournalPage() {
   const { rows, stats } = await getJournal();
   return (
     <>
-      <PageHead crumb="Audit · nu se poate edita" title="Jurnal aprobări">
-        <button type="button" className="btn">Exportă CSV</button>
-        <button type="button" className="btn">Raport PDF semnat</button>
-      </PageHead>
+      <PageHead crumb="Audit · nu se poate edita" title="Jurnal aprobări" />
       <div className="grid-4">
         {stats.map((s) => <Stat key={s.k} k={s.k} v={s.v} color={s.color} />)}
       </div>

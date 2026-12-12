@@ -1,57 +1,63 @@
 import type { Metadata } from "next";
 import { PageHead } from "@/components/ui";
-import { getSettings } from "@/lib/data";
-import { ProviderSwitches } from "./ProviderSwitches";
+import { env } from "@/lib/env";
+import { currentUser } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Setări" };
+export const dynamic = "force-dynamic";
+
+async function workerHealth(): Promise<"ok" | "down" | "missing"> {
+  if (!env.workerUrl) return "missing";
+  try {
+    const res = await fetch(`${env.workerUrl.replace(/\/$/, "")}/health`, { cache: "no-store", signal: AbortSignal.timeout(4000) });
+    return res.ok ? "ok" : "down";
+  } catch {
+    return "down";
+  }
+}
+
+const Row = ({ k, children }: { k: string; children: React.ReactNode }) => (
+  <div className="row-between" style={{ padding: "10px 0", borderTop: "1px solid var(--line)", gap: 12 }}>
+    <span>{k}</span>
+    <span className="mono c-fg4" style={{ fontSize: 13, textAlign: "right", overflowWrap: "anywhere" }}>{children}</span>
+  </div>
+);
 
 export default async function SettingsPage() {
-  const s = await getSettings();
-  const pct = Math.round((s.costs.used / s.costs.total) * 100);
+  const [user, worker] = await Promise.all([currentUser(), workerHealth()]);
+  const W = {
+    ok: { t: "Online", c: "pill-green" },
+    down: { t: "Nu răspunde", c: "pill-red" },
+    missing: { t: "Neconfigurat", c: "pill-grey" },
+  }[worker];
+
   return (
     <>
-      <PageHead crumb="OptiBiz Label" title="Setări" />
+      <PageHead crumb="Cont și sistem" title="Setări" />
       <div className="grid-auto" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 400px), 1fr))", gap: 16 }}>
-        <section className="card stack">
-          <h2 className="h3">Unde rulează procesarea</h2>
-          <div style={{ fontSize: 13, color: "var(--fg-4)", lineHeight: 1.5 }}>Local pe Mac sau rezervă în cloud. Schimbi o singură variabilă de mediu dacă pică ceva.</div>
-          <ProviderSwitches providers={s.providers} />
+        <section className="card stack" style={{ gap: 4 }}>
+          <h2 className="h3" style={{ marginBottom: 8 }}>Cont</h2>
+          <Row k="Email">{user?.email ?? "—"}</Row>
+          <Row k="Deconectare automată">după 1 h de inactivitate</Row>
+          <form action="/auth/signout" method="post" style={{ paddingTop: 12 }}>
+            <button type="submit" className="btn">Ieși din cont</button>
+          </form>
         </section>
 
-        <section className="card stack" style={{ gap: 12 }}>
-          <h2 className="h3">Integrări</h2>
-          {s.integrations.map((i) => (
-            <div key={i.name} className="row" style={{ padding: "10px 0", borderTop: "1px solid var(--line)" }}>
-              <span className="avatar display" style={{ width: 36, height: 36, borderRadius: 9, background: "var(--hover)", color: "var(--fg-3)", fontWeight: 700 }}>{i.ab}</span>
-              <span className="two-line" style={{ flex: 1, gap: 2, minWidth: 0 }}><span style={{ fontWeight: 500 }}>{i.name}</span><span>{i.note}</span></span>
-              <span className={`pill pill-plain ${i.ok ? "pill-green" : "pill-grey"}`}>{i.ok ? "Conectat" : "Rezervă"}</span>
-            </div>
-          ))}
-        </section>
-
-        <section className="card stack">
-          <h2 className="h3">Limite de cost</h2>
-          <div className="stack-sm">
-            <div className="row-between"><span>Buget total</span><span className="mono">${s.costs.used.toFixed(2)} / ${s.costs.total}</span></div>
-            <div className="bar" style={{ height: 8 }}><span style={{ width: `${pct}%` }} /></div>
+        <section className="card stack" style={{ gap: 4 }}>
+          <div className="row-between" style={{ marginBottom: 8 }}>
+            <h2 className="h3">Worker (analiză + randare)</h2>
+            <span className={`pill pill-plain ${W.c}`}>{W.t}</span>
           </div>
-          <div className="row-between" style={{ paddingTop: 10, borderTop: "1px solid var(--line)" }}><span>Veo 3 Fast · per fundal 8 s</span><span className="mono c-fg4">{s.costs.veoPer8s}</span></div>
-          <div className="row-between" style={{ paddingTop: 10, borderTop: "1px solid var(--line)" }}><span>Limită Veo pe piesă</span><span className="mono">{s.costs.veoPerTrack}</span></div>
-          <div className="row-between" style={{ paddingTop: 10, borderTop: "1px solid var(--line)" }}><span>Oprește generarea la</span><span className="mono">{s.costs.stopAt}</span></div>
+          <Row k="Analiză">Demucs · Whisper · librosa · LLM</Row>
+          <Row k="Randare">ffmpeg 9:16 · max 9 clipuri / rundă</Row>
         </section>
 
-        <section className="card stack" style={{ gap: 12 }}>
-          <div className="row-between">
-            <h2 className="h3">Echipă și roluri</h2>
-            <button type="button" className="btn btn-sm">Invită</button>
-          </div>
-          {s.team.map((m) => (
-            <div key={m.name} className="row" style={{ padding: "10px 0", borderTop: "1px solid var(--line)" }}>
-              <span className="avatar" style={{ background: m.bg, color: "var(--fg)", fontSize: 12 }}>{m.ini}</span>
-              <span className="two-line" style={{ flex: 1, gap: 2, minWidth: 0 }}><span style={{ fontWeight: 500 }}>{m.name}</span><span>{m.what}</span></span>
-              <span style={{ fontSize: 12, padding: "4px 10px", borderRadius: 8, border: "1px solid var(--line-2)", color: "var(--fg-3)", whiteSpace: "nowrap" }}>{m.role}</span>
-            </div>
-          ))}
+        <section className="card stack" style={{ gap: 4 }}>
+          <h2 className="h3" style={{ marginBottom: 8 }}>Stocare</h2>
+          <Row k="Bucket privat">{env.storageBucket}</Row>
+          <Row k="Link semnat expiră după">{Math.round(env.signedUrlTtl / 60)} min</Row>
+          <Row k="Magic link aprobare">{env.magicLinkTtlMinutes} min</Row>
         </section>
       </div>
     </>

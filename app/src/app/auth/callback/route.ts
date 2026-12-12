@@ -11,7 +11,11 @@ export async function GET(req: Request) {
   if (code) {
     const sb = await supabaseServer();
     const { error } = await sb.auth.exchangeCodeForSession(code);
-    if (!error) return NextResponse.redirect(new URL(next, url.origin));
+    if (!error) {
+      const res = NextResponse.redirect(new URL(next, url.origin));
+      res.cookies.set("hf_seen", String(Date.now()), { path: "/", sameSite: "lax", maxAge: 60 * 60 * 24 * 30 });
+      return res;
+    }
   }
   return NextResponse.redirect(new URL("/?auth=error#login", url.origin));
 }

@@ -297,3 +297,29 @@ h1, h2, h3 { margin: 0; }
   .pilot { padding: 28px; }
   .stat { flex: 1 1 calc(50% - 10px); min-width: 0; }
 }
+
+/* ---------- Render lock spinner ---------- */
+@keyframes hfSpin { to { transform: rotate(360deg); } }
+.spin { display: inline-block; width: 12px; height: 12px; margin-right: 8px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: hfSpin .8s linear infinite; vertical-align: -2px; }
+button:disabled { cursor: not-allowed; opacity: .7; }
+
+/* ---------- Clip grid + player ---------- */
+.clip-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr)); gap: 14px; }
+.clip-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 720px; }
+@media (max-width: 640px) { .clip-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.clip-tile { position: relative; display: block; width: 100%; padding: 0; border: 1px solid #24242c; border-radius: 14px; overflow: hidden; aspect-ratio: 9 / 16; background: var(--card-2); color: var(--fg); text-align: left; cursor: pointer; transition: transform .15s ease, border-color .15s ease; }
+.clip-tile:hover:not(:disabled) { transform: translateY(-2px); border-color: var(--accent); }
+.clip-tile:disabled { cursor: default; opacity: 1; }
+.clip-tile video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.clip-tile-over { position: absolute; inset: auto 0 0 0; padding: 10px; display: flex; flex-direction: column; gap: 4px; background: linear-gradient(transparent, #000c 55%); font-size: 12px; }
+.clip-tile-text { position: absolute; left: 12px; right: 12px; top: 40%; transform: translateY(-50%); text-align: center; font-family: var(--font-display); font-weight: 700; font-size: 15px; line-height: 1.2; }
+.clip-tile-play { position: absolute; top: 50%; left: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; background: #000a; display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity .15s ease; }
+.clip-tile:hover .clip-tile-play { opacity: 1; }
+.lightbox { position: fixed; inset: 0; z-index: 100; background: #000d; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.lightbox-inner { position: relative; display: flex; flex-direction: column; gap: 12px; align-items: center; max-height: 100%; }
+.lightbox video { height: min(80vh, 860px); max-width: 92vw; aspect-ratio: 9 / 16; border-radius: 16px; background: #000; }
+.track-card { display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); color: var(--fg); transition: border-color .15s ease, transform .15s ease; }
+.track-card:hover { border-color: var(--accent); transform: translateY(-2px); }
+.track-card-thumbs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.track-card-thumbs > span { aspect-ratio: 9 / 16; border-radius: 8px; overflow: hidden; position: relative; }
+.track-card-thumbs video { width: 100%; height: 100%; object-fit: cover; }

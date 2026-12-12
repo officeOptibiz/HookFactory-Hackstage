@@ -2,6 +2,7 @@ import { after, NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
 import { dataMode, env } from "@/lib/env";
 import { handle, HttpError } from "@/lib/http";
+import { STALE_ANALYSIS_MS } from "@/lib/live";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 900;
@@ -22,9 +23,11 @@ export const POST = handle(async (_req, ctx: { params: Promise<{ id: string }> }
   const { id } = await ctx.params;
   const { sb, user } = await requireUser();
 
-  const { data: t } = await sb.from("tracks").select("id,owner_id,status,storage_key,lyrics,title,artist").eq("id", id).maybeSingle();
+  const { data: t } = await sb.from("tracks").select("id,owner_id,status,storage_key,lyrics,title,artist,updated_at").eq("id", id).maybeSingle();
   if (!t || t.owner_id !== user.id) throw new HttpError(404, "track not found");
-  if (t.status === "ANALYZING") throw new HttpError(409, "analysis already running");
+  if (t.status === "ANALYZING" && Date.now() - new Date(t.updated_at).getTime() < STALE_ANALYSIS_MS) throw new HttpError(409, "analiza rulează deja");
+  const { count: rendering } = await sb.from("clips").select("id", { count: "exact", head: true }).eq("track_id", id).eq("status", "RENDERING");
+  if (rendering) throw new HttpError(409, "așteaptă să se termine randarea");
 
   const { data: signed, error: signErr } = await sb.storage
     .from(env.storageBucket)

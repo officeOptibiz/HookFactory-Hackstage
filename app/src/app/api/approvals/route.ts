@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { dataMode } from "@/lib/env";
 import { clientIp, handle, HttpError } from "@/lib/http";
 import { supabaseServer } from "@/lib/supabase/server";
 import type { ApprovalAction, ClipStatus } from "@/lib/types";
@@ -33,20 +32,6 @@ export const POST = handle(async (req: Request) => {
     return NextResponse.json({ error: "missing magic-link token" }, { status: 401 });
   }
   const comment = typeof body?.comment === "string" ? body.comment.slice(0, 1000) : null;
-
-  if (dataMode === "mock") {
-    return NextResponse.json({
-      ok: true,
-      mode: "mock",
-      entry: {
-        clip_id: typeof body?.clip_id === "string" ? body.clip_id : "clp_demo01",
-        action: mapped.action,
-        to_status: mapped.to,
-        comment,
-        created_at: new Date().toISOString(),
-      },
-    });
-  }
 
   if (typeof body?.clip_id !== "string" || !body.clip_id) throw new HttpError(400, "missing clip_id");
   const sb = await supabaseServer();

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import type { TrackRow } from "@/lib/demo";
+import type { TrackRow } from "@/lib/view";
 
 type Filter = "all" | "unreleased" | "released";
 
@@ -51,7 +51,6 @@ export function TrackTable({ rows }: { rows: TrackRow[] }) {
               <th scope="col">Pipeline</th>
               <th scope="col">Clipuri</th>
               <th scope="col">Aprobate</th>
-              <th scope="col">Cost</th>
               <th scope="col">Activitate</th>
             </tr>
           </thead>
@@ -68,12 +67,11 @@ export function TrackTable({ rows }: { rows: TrackRow[] }) {
                 <td data-label="Pipeline"><span className="mono" style={{ fontSize: 12, color: r.pipeline.color }}>{r.pipeline.text}</span></td>
                 <td data-label="Clipuri" className="mono">{r.clips}</td>
                 <td data-label="Aprobate" className="mono">{r.approved}</td>
-                <td data-label="Cost" className="mono">{r.cost}</td>
                 <td data-label="Activitate" className="c-muted">{r.activity}</td>
               </tr>
             ))}
             {shown.length === 0 ? (
-              <tr><td colSpan={7} className="c-muted">Nicio piesă găsită.</td></tr>
+              <tr><td colSpan={6} className="c-muted">Nicio piesă găsită.</td></tr>
             ) : null}
           </tbody>
         </table>
