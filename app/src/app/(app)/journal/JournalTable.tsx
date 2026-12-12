@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { JournalKind, JournalRow } from "@/lib/demo";
+import type { JournalKind, JournalRow } from "@/lib/view";
 
 const FILTERS: [JournalKind | "all", string][] = [
   ["all", "Toate"], ["approval", "Aprobări"], ["link", "Link-uri"], ["security", "Securitate"], ["system", "Sistem"],

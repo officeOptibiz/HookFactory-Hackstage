@@ -38,7 +38,7 @@ export function AppShell({ children, user }: { children: React.ReactNode; user?:
   return (
     <div className="shell">
       <header className="topbar">
-        <Link href="/" className="brand">
+        <Link href="/tracks" className="brand">
           <Logo size={28} />
           <span className="brand-name">Hook Factory</span>
         </Link>
@@ -51,7 +51,7 @@ export function AppShell({ children, user }: { children: React.ReactNode; user?:
 
       <nav id="sidebar" className="sidebar" aria-label="Navigare principală" data-open={open}>
         <div className="row-between" style={{ flexWrap: "nowrap" }}>
-          <Link href="/" className="brand">
+          <Link href="/tracks" className="brand">
             <Logo />
             <span className="brand-name">Hook Factory</span>
           </Link>
@@ -59,13 +59,6 @@ export function AppShell({ children, user }: { children: React.ReactNode; user?:
         <NavList title="CONȚINUT" items={NAV_TOP} active={active} />
         <NavList title="CONTROL" items={NAV_BOTTOM} active={active} />
         <div className="sidebar-foot">
-          <div className="budget">
-            <div style={{ fontSize: 12, color: "var(--fg-4)" }}>Buget AI folosit</div>
-            <div className="mono" style={{ fontSize: 15 }}>
-              $12.40 <span className="c-muted">/ $100</span>
-            </div>
-            <div className="bar"><span style={{ width: "12%" }} /></div>
-          </div>
           {user ? (
             <div className="user">
               <span className="avatar" style={{ background: "#2B2350", color: "#D6D0FF" }}>{user.email.slice(0, 2).toUpperCase()}</span>

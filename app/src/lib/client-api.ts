@@ -1,7 +1,7 @@
 "use client";
 
 /** Browser-side calls to the app API (src/app/api). */
-import type { ReviewState } from "./demo";
+import type { ReviewState } from "./view";
 
 const ACTION: Record<ReviewState, "APPROVE" | "REJECT" | "UNDO"> = {
   approved: "APPROVE",

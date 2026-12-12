@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 /** Start analysis / delete, for the owner of a live track. */
-export function TrackActions({ trackId, status }: { trackId: string; status: string }) {
+export function TrackActions({ trackId, status, rendering = false }: { trackId: string; status: string; rendering?: boolean }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -32,11 +32,12 @@ export function TrackActions({ trackId, status }: { trackId: string; status: str
           {status === "FAILED" ? "Reia analiza" : "Pornește analiza"}
         </button>
       ) : null}
-      {status === "ANALYZING" ? <button type="button" className="btn" onClick={() => router.refresh()}>Reîmprospătează</button> : null}
+      {status === "ANALYZING" ? <button type="button" className="btn" disabled aria-busy="true"><span className="spin" aria-hidden="true" />Analiză în curs…</button> : null}
       <button
         type="button"
         className="btn btn-danger"
-        disabled={busy}
+        disabled={busy || rendering || status === "ANALYZING"}
+        title={rendering || status === "ANALYZING" ? "Așteaptă să se termine procesarea" : undefined}
         onClick={async () => {
           if (!window.confirm("Ștergi piesa, clipurile și fișierele ei? Nu se poate anula.")) return;
           if (await call(`/api/tracks/${trackId}`, "DELETE")) { router.push("/tracks"); router.refresh(); }

@@ -2,8 +2,8 @@
  * Live data from Supabase (Postgres + RLS). Only data.ts imports this file.
  * Each function returns the same view-model shape as its demo counterpart.
  */
-import type { Concept, Hook, JournalRow, ReviewItem, ReviewState, TrackRow, Workspace, ClipColumn, MobileReview } from "./demo";
-import { C } from "./demo";
+import type { ClipTile, Concept, Hook, JournalRow, MobileReview, ReviewItem, ReviewState, TrackRow, Workspace } from "./view";
+import { C } from "./view";
 import { env } from "./env";
 import { supabaseServer } from "./supabase/server";
 import type { Clip, ClipStatus, Track } from "./types";
@@ -25,14 +25,19 @@ const TITLE: Record<string, string> = {
   pov: "POV cu text mare pe hook",
   beat_montage: "Montaj de poze tăiat pe beat",
 };
-const EST: Record<string, string> = { karaoke: "≈ $0.82 / clip", pov: "≈ $0.04 / clip", beat_montage: "≈ $0.03 / clip" };
+
+/** A clip stuck in RENDERING longer than this (app restarted mid-queue) no longer blocks new renders. */
+export const STALE_RENDER_MS = 20 * 60 * 1000;
+/** Same for a track left in ANALYZING (the worker timeout is 14 min). */
+export const STALE_ANALYSIS_MS = 20 * 60 * 1000;
+const isLiveRender = (c: { status: ClipStatus; updated_at?: string | null }) =>
+  c.status === "RENDERING" && (!c.updated_at || Date.now() - new Date(c.updated_at).getTime() < STALE_RENDER_MS);
 
 export const mmss = (s?: number | null) => {
   if (s == null || !Number.isFinite(s)) return "—";
   const t = Math.round(s);
   return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
 };
-const usd = (n: number) => `$${n.toFixed(2)}`;
 const cover = (id: string) => COVERS[[...id].reduce((a, ch) => a + ch.charCodeAt(0), 0) % COVERS.length];
 
 function ago(iso: string) {
@@ -85,14 +90,14 @@ export async function listClips(trackId: string): Promise<Clip[]> {
 type TrackListRow = {
   id: string; title: string; status: Track["status"]; released: boolean; created_at: string; updated_at: string;
   duration: number | null; bpm: number | null;
-  clips: { status: ClipStatus; cost_usd: number }[];
+  clips: { status: ClipStatus; updated_at: string }[];
 };
 
 export async function getTrackRows(): Promise<TrackRow[]> {
   const sb = await db();
   const { data, error } = await sb
     .from("tracks")
-    .select("id,title,status,released,created_at,updated_at,duration:analysis->duration_s,bpm:analysis->tempo_bpm,clips(status,cost_usd)")
+    .select("id,title,status,released,created_at,updated_at,duration:analysis->duration_s,bpm:analysis->tempo_bpm,clips(status,updated_at)")
     .order("created_at", { ascending: false });
   if (error) throw error;
   return (data as unknown as TrackListRow[]).map((t) => {
@@ -103,7 +108,7 @@ export async function getTrackRows(): Promise<TrackRow[]> {
       t.status === "FAILED" ? { text: "eroare", color: "var(--red)" }
       : t.status === "UPLOADED" ? { text: "încărcat", color: "var(--fg-4)" }
       : t.status === "ANALYZING" ? { text: "analiză…", color: "var(--cyan)" }
-      : clips.some((c) => c.status === "RENDERING") ? { text: `randare ${rendered}/${clips.length}`, color: "var(--amber)" }
+      : clips.some(isLiveRender) ? { text: `randare ${rendered}/${clips.length}`, color: "var(--amber)" }
       : { text: "gata", color: "var(--accent)" };
     return {
       id: t.id,
@@ -114,7 +119,6 @@ export async function getTrackRows(): Promise<TrackRow[]> {
       pipeline,
       clips: clips.length ? String(clips.length) : "—",
       approved: clips.length ? String(approved) : "—",
-      cost: usd(clips.reduce((a, c) => a + Number(c.cost_usd || 0), 0)),
       activity: ago(t.updated_at),
     };
   });
@@ -124,18 +128,26 @@ export async function getTrackRows(): Promise<TrackRow[]> {
 
 type ConceptRow = { id: string; segment_id: string; template: string; on_screen_text: string; description: string; hashtags: string[] };
 
-export async function getWorkspace(trackId: string): Promise<(Workspace & { status: Track["status"]; owned: boolean; assetCount: number }) | null> {
+export type RenderState = "none" | "rendering" | "done";
+export type WorkspaceView = Workspace & {
+  status: Track["status"]; owned: boolean; assetCount: number;
+  rendering: number; rendered: number; conceptState: Record<string, RenderState>;
+};
+
+export async function getWorkspace(trackId: string): Promise<WorkspaceView | null> {
   const sb = await db();
   const [{ data: t, error }, { data: concepts }, { data: clips }, { data: auth }, { count: assetCount }] = await Promise.all([
-    sb.from("tracks").select("id,title,status,analysis,owner_id").eq("id", trackId).maybeSingle(),
+    sb.from("tracks").select("id,title,status,analysis,owner_id,updated_at").eq("id", trackId).maybeSingle(),
     sb.from("concepts").select("id,segment_id,template,on_screen_text,description,hashtags").eq("track_id", trackId).order("id"),
-    sb.from("clips").select("status,storage_key").eq("track_id", trackId),
+    sb.from("clips").select("status,storage_key,concept_id,updated_at").eq("track_id", trackId),
     sb.auth.getUser(),
     sb.from("assets").select("id", { count: "exact", head: true }).eq("track_id", trackId),
   ]);
   if (error) throw error;
   if (!t) return null;
 
+  // An analysis that never reported back can be started again.
+  const status: Track["status"] = t.status === "ANALYZING" && Date.now() - new Date(t.updated_at).getTime() > STALE_ANALYSIS_MS ? "FAILED" : t.status;
   const a = (t.analysis ?? null) as Analysis | null;
   const segs = segmentsOf(a);
   const dur = a?.duration_s ?? 0;
@@ -156,21 +168,30 @@ export async function getWorkspace(trackId: string): Promise<(Workspace & { stat
     title: TITLE[c.template] ?? c.template,
     desc: c.description,
     tags: (c.hashtags ?? []).join(" "),
-    cost: EST[c.template] ?? "",
     overlay: c.on_screen_text,
     tint: TINT[c.template] ?? "var(--accent)",
   }));
   const top = segs[0];
-  const analyzed = t.status === "ANALYZED";
+  const analyzed = status === "ANALYZED";
   const all = clips ?? [];
   const done = all.filter((c) => c.storage_key).length;
+  const rendering = all.filter(isLiveRender);
+  const conceptState: Record<string, RenderState> = {};
+  for (const c of all) {
+    if (!c.concept_id) continue;
+    if (isLiveRender(c)) conceptState[c.concept_id] = "rendering";
+    else if (c.storage_key && conceptState[c.concept_id] !== "rendering") conceptState[c.concept_id] = "done";
+  }
 
   return {
     trackId: t.id,
     title: t.title,
-    status: t.status,
+    status,
     owned: Boolean(auth.user && t.owner_id === auth.user.id),
     assetCount: assetCount ?? 0,
+    rendering: rendering.length,
+    rendered: done,
+    conceptState,
     crumb: t.owner_id ? "Piese" : "Piese / Demo",
     duration: mmss(dur || null),
     bpm: Math.round(a?.tempo_bpm ?? 0),
@@ -181,7 +202,7 @@ export async function getWorkspace(trackId: string): Promise<(Workspace & { stat
       { name: "Whisper", meta: analyzed ? (a?.transcribe_provider ?? "cuvinte") : "în așteptare", done: analyzed },
       { name: "librosa", meta: analyzed ? `${segs.length} candidați` : "în așteptare", done: analyzed },
       { name: "LLM", meta: analyzed ? `${cs.length} concepte` : "în așteptare", done: analyzed && cs.length > 0 },
-      { name: "Randare", meta: `${done} / ${all.length} clipuri`, done: all.length > 0 && done === all.length },
+      { name: "Randare", meta: rendering.length ? `în randare · ${rendering.length} rămase` : `${done} clipuri gata`, done: done > 0 && rendering.length === 0 },
     ],
     hooks,
     concepts: cs,
@@ -196,67 +217,78 @@ export async function getWorkspace(trackId: string): Promise<(Workspace & { stat
   };
 }
 
-/* ---------- Clips board ---------- */
+/* ---------- Clips grid ---------- */
 
 type ClipRow = {
   id: string; track_id: string; storage_key?: string | null; segment_id: string; template: string; status: ClipStatus; duration_s: number | null;
-  cost_usd: number; render_ms: number | null; created_at: string;
+  render_ms: number | null; created_at: string; updated_at?: string;
   concepts: { on_screen_text: string; description: string; hashtags: string[] } | null;
   tracks?: { title: string; analysis: Analysis | null } | null;
 };
-
-const COLUMNS: { status: ClipStatus; color: string }[] = [
-  { status: "DRAFT", color: "#A3A3AE" },
-  { status: "RENDERING", color: "#3DE0FF" },
-  { status: "PENDING_APPROVAL", color: "#FFB547" },
-  { status: "APPROVED", color: "#C8FF2E" },
-  { status: "REJECTED", color: "#FF8A8A" },
-  { status: "SCHEDULED", color: "#9B8CFF" },
-];
 
 function hookLabel(segs: Segment[], segmentId: string) {
   const s = segs.find((x) => x.id === segmentId);
   return s ? { name: hookName(s), short: `H${s.rank}`, range: hookRange(s).replace(/ /g, "") } : { name: segmentId, short: segmentId, range: "" };
 }
 
-export async function getClipBoard(trackId: string) {
+function toTile(r: ClipRow, segs: Segment[]): ClipTile {
+  const h = hookLabel(segs, r.segment_id);
+  const stuck = r.status === "RENDERING" && !isLiveRender(r);
+  return {
+    id: r.id,
+    status: stuck ? "DRAFT" : r.status,
+    kind: KIND[r.template] ?? r.template,
+    title: `${KIND[r.template] ?? r.template} · ${h.name}`,
+    overlay: r.concepts?.on_screen_text ?? "",
+    bg: BG[r.template] ?? C.navy,
+    duration: r.duration_s ? `${Math.round(Number(r.duration_s))} s` : "—",
+    created: ago(r.created_at),
+    video: r.storage_key ? `/api/clips/${r.id}/video` : undefined,
+    error: stuck ? "randarea s-a întrerupt" : r.status === "DRAFT" ? "randarea a eșuat" : undefined,
+  };
+}
+
+const TILE_COLS = "id,track_id,storage_key,segment_id,template,status,duration_s,render_ms,created_at,updated_at,concepts(on_screen_text,description,hashtags)";
+
+/** Every clip of one track, newest first. */
+export async function getTrackClips(trackId: string): Promise<{ trackId: string; title: string; clips: ClipTile[] } | null> {
   const sb = await db();
   const [{ data: t }, { data, error }] = await Promise.all([
     sb.from("tracks").select("id,title,analysis").eq("id", trackId).maybeSingle(),
-    sb.from("clips").select("id,track_id,segment_id,template,status,duration_s,cost_usd,render_ms,created_at,concepts(on_screen_text,description,hashtags)").eq("track_id", trackId).order("created_at"),
+    sb.from("clips").select(TILE_COLS).eq("track_id", trackId).order("created_at", { ascending: false }),
   ]);
   if (error) throw error;
   if (!t) return null;
   const segs = segmentsOf(t.analysis as Analysis | null);
-  const rows = (data ?? []) as unknown as ClipRow[];
+  return { trackId: t.id, title: t.title, clips: ((data ?? []) as unknown as ClipRow[]).map((r) => toTile(r, segs)) };
+}
 
-  const columns: ClipColumn[] = COLUMNS.map((col) => ({
-    ...col,
-    cards: rows.filter((r) => r.status === col.status).map((r) => {
-      const h = hookLabel(segs, r.segment_id);
+export type GalleryTrack = { id: string; title: string; cover: string; total: number; ready: number; rendering: number; preview: ClipTile[] };
+
+/** Tracks that have clips, for the Clipuri page. */
+export async function getClipGallery(): Promise<GalleryTrack[]> {
+  const sb = await db();
+  const { data, error } = await sb
+    .from("tracks")
+    .select(`id,title,analysis,created_at,clips(${TILE_COLS})`)
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+  type Row = { id: string; title: string; analysis: Analysis | null; clips: ClipRow[] | null };
+  return ((data ?? []) as unknown as Row[])
+    .filter((t) => t.clips?.length)
+    .map((t) => {
+      const segs = segmentsOf(t.analysis);
+      const tiles = [...(t.clips ?? [])].sort((x, y) => y.created_at.localeCompare(x.created_at)).map((r) => toTile(r, segs));
       return {
-        tpl: KIND[r.template] ?? r.template,
-        overlay: r.concepts?.on_screen_text ?? "",
-        title: `${KIND[r.template] ?? r.template} · ${h.name}`,
-        meta: r.status === "RENDERING" ? "în randare" : `${h.short} · ${r.duration_s ? Math.round(Number(r.duration_s)) : "—"} s`,
-        cost: usd(Number(r.cost_usd || 0)),
-        bg: BG[r.template] ?? C.navy,
+        id: t.id,
+        title: t.title,
+        cover: cover(t.id),
+        total: tiles.length,
+        ready: tiles.filter((c) => c.video).length,
+        rendering: tiles.filter((c) => c.status === "RENDERING").length,
+        preview: tiles.filter((c) => c.video).slice(0, 4),
       };
-    }),
-  }));
-  const total = rows.reduce((a, r) => a + Number(r.cost_usd || 0), 0);
-  const renders = rows.filter((r) => r.render_ms).map((r) => Number(r.render_ms));
-  return {
-    trackId: t.id,
-    title: t.title,
-    columns,
-    stats: [
-      { k: "Clipuri", v: String(rows.length) },
-      { k: "Cost total", v: usd(total) },
-      { k: "Cost / clip", v: rows.length ? usd(total / rows.length) : "—", accent: true },
-      { k: "Timp mediu randare", v: renders.length ? `${Math.round(renders.reduce((a, b) => a + b, 0) / renders.length / 1000)} s` : "—" },
-    ],
-  };
+    });
 }
 
 /* ---------- Approvals ---------- */
@@ -275,7 +307,6 @@ function toReviewItem(r: ClipRow, segs: Segment[]): ReviewItem {
     wm: `#${r.id.slice(-6).toUpperCase()}`,
     overlay: r.concepts?.on_screen_text ?? "",
     desc: r.concepts?.description ?? "",
-    cost: usd(Number(r.cost_usd || 0)),
     tags: (r.concepts?.hashtags ?? []).join(" "),
     state: STATE[r.status] ?? "pending",
     video: r.storage_key ? `/api/clips/${r.id}/video` : undefined,
@@ -286,7 +317,7 @@ export async function getReviewQueue() {
   const sb = await db();
   const { data, error } = await sb
     .from("clips")
-    .select("id,track_id,storage_key,segment_id,template,status,duration_s,cost_usd,render_ms,created_at,concepts(on_screen_text,description,hashtags),tracks(title,analysis)")
+    .select("id,track_id,storage_key,segment_id,template,status,duration_s,render_ms,created_at,concepts(on_screen_text,description,hashtags),tracks(title,analysis)")
     .in("status", ["PENDING_APPROVAL", "APPROVED", "REJECTED"])
     .order("created_at", { ascending: false })
     .limit(100);
@@ -386,7 +417,7 @@ export async function getJournal() {
 type ReviewRpc = {
   recipient: string; expires_at: string;
   track: { id: string; title: string; analysis: Analysis | null };
-  clips: { id: string; segment_id: string; template: string; status: ClipStatus; duration_s: number | null; cost_usd: number; on_screen_text: string; hashtags: string[] }[];
+  clips: { id: string; segment_id: string; template: string; status: ClipStatus; duration_s: number | null; on_screen_text: string; hashtags: string[] }[];
 };
 
 export async function getMobileReview(token: string): Promise<MobileReview | null> {
@@ -409,7 +440,6 @@ export async function getMobileReview(token: string): Promise<MobileReview | nul
     wm: `#${c.id.slice(-6).toUpperCase()}`,
     duration: c.duration_s ? `${Math.round(Number(c.duration_s))} s` : "—",
     tags: [...(c.hashtags ?? []).slice(0, 2), "TikTok + Reels"],
-    cost: usd(Number(c.cost_usd || 0)),
     signedAs: r.recipient,
     overlay: c.on_screen_text,
     state: STATE[c.status] ?? "pending",

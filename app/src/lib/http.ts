@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { NotImplemented } from "./data";
 
 /** Error with an HTTP status that is safe to show to the client. */
 export class HttpError extends Error {
@@ -18,7 +17,6 @@ export function handle<C>(fn: (req: Request, ctx: C) => Promise<Response>) {
       return await fn(req, ctx);
     } catch (err) {
       if (err instanceof HttpError) return NextResponse.json({ error: err.message }, { status: err.status });
-      if (err instanceof NotImplemented) return NextResponse.json({ error: err.message }, { status: 501 });
       const pg = err as { code?: string; message?: string };
       if (pg?.code && PG_STATUS[pg.code]) {
         return NextResponse.json({ error: pg.message ?? "request failed" }, { status: PG_STATUS[pg.code] });
