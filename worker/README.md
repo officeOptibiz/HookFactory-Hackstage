@@ -223,7 +223,8 @@ Copii locale (negitate): `worker/out/demo/` (+ `leak_kit.json` cu maparea).
 Trendurile actuale din regiune (hashtag-uri + sunete) → AI-ul alege ce se potrivește cu hook-urile piesei și dă, pentru fiecare,
 ideea de clip și un **concept gata de trimis la `/render`**.
 
-- **Sursa:** Apify, actorul `eunit/tiktok-trends-scraper` (date publice din TikTok Creative Center, 47 de țări, inclusiv `RO`), cache 12 h.
+- **Sursa:** Apify, actorul `automation-lab/tiktok-trends-scraper` (date publice TikTok; pentru `RO` vin din Explore), două rulări în paralel (hashtag-uri + sunete), ~30 s, ~0,40 $ per reîmprospătare; cache 12 h. Sunetele „original sound” ale creatorilor sunt filtrate. Pe lângă trendurile reale, lista conține și câteva formate generice (`"generic": true`).
+  (`eunit/tiktok-trends-scraper`, ales inițial, a picat la redesign-ul paginii de trenduri TikTok din 12 dec.; actorul se poate schimba cu `APIFY_TRENDS_ACTOR`.)
   Varianta oficială (TikTok Research / Commercial Content API) cere aprobare de câteva săptămâni; pentru demo folosim furnizorul terț.
 - **Fără `APIFY_TOKEN`:** set de exemplu (formate + hashtag-uri generice, fără cifre), marcat `"source": "example"` → aplicația afișează „exemplu”.
 - AI-ul (`gpt-5.4-mini`) poate alege doar trenduri din listă (verificat) și doar hook-uri existente; sunetele altor artiști sunt doar idee de format, audio-ul rămâne piesa noastră.
@@ -239,8 +240,8 @@ Fără `segments` → doar lista de trenduri. `period`: 7 | 30 | 120 zile.
 **Răspuns**
 ```json
 { "source": "apify:eunit/tiktok-trends-scraper" | "example", "region": "RO", "period": 7, "fetched_at": "...", "note": null,
-  "trends": [ { "type": "hashtag|sound", "name": "...", "author": null, "rank": 1, "rank_diff": 2, "is_new": false,
-                "videos": 14870, "views": 89312400, "url": "https://www.tiktok.com/tag/..." } ],
+  "trends": [ { "type": "hashtag|sound|format", "name": "...", "author": null, "rank": 1, "trend": "stable|rising|...",
+                "videos": 3, "views": 13500000, "url": "https://www.tiktok.com/tag/...", "generic": false } ],
   "matches": [ { "trend": "nostalgia", "tip": "hashtag", "segment_id": "seg_3", "scor": 95,
                  "de_ce": "...", "idee": "...", "text_pe_ecran": "...", "template": "pov",
                  "hashtags": ["nostalgia", "muzicaromaneasca"], "url": "...", "rank": 4,
