@@ -339,9 +339,11 @@ def video_shots(path):
         return None
 
 
-def reframe(info, shot):
-    """Decupaj 9:16 din cadrul original, centrat pe fața principală (sau pe centru), apoi la 1080x1920."""
-    x, cw = shots_lib.crop_x(info, shot.get("face_cx") if shot else None)
+def reframe(info, shot, a=None, b=None):
+    """Decupaj 9:16 din cadrul original, centrat pe ce se vede în intervalul [a, b] folosit efectiv
+    (fața principală, altfel zona cu lumină și detalii), apoi la 1080x1920."""
+    cx = shots_lib.focus_cx(info, a, b, shot) if a is not None else (shot.get("face_cx") if shot else None)
+    x, cw = shots_lib.crop_x(info, cx)
     if cw >= info["width"]:
         return COVER
     return f"crop={cw}:{info['height']}:{x}:0,{COVER}"
@@ -369,7 +371,7 @@ def pick_shot(pool, d, used, rnd):
     free = [it for it in pool if id(it[2]) not in used]
     cands = [it for it in free if fits(it)] or [it for it in pool if fits(it)] or \
         sorted(pool, key=lambda it: it[2]["end"] - it[2]["start"], reverse=True)[:3]
-    weights = [3.0 if it[2]["faces"] else 1.0 for it in cands]
+    weights = [6.0 if it[2]["faces"] else 1.0 for it in cands]   # cadrele cu artiștii, mult mai des
     v, info, s = rnd.choices(cands, weights=weights, k=1)[0]
     used.add(id(s))
     room = max(0.0, (s["end"] - s["start"]) - 2 * SHOT_EDGE - d)
@@ -404,7 +406,7 @@ def background(inputs, filters, assets, seg, dur, style, audio_path, track_durat
             if pool:
                 v, info, shot, off = pick_shot(pool, d, used, rnd)
                 inputs += ["-ss", f"{off:.3f}", "-t", f"{d:.3f}", "-i", str(v)]
-                vf = reframe(info, shot)
+                vf = reframe(info, shot, off, off + d)
             elif videos:
                 v = videos[k % len(videos)]
                 vd = probe_duration(v)
@@ -432,7 +434,7 @@ def background(inputs, filters, assets, seg, dur, style, audio_path, track_durat
                 for k, (a, b, shot) in enumerate(pieces):
                     inputs += ["-ss", f"{a:.3f}", "-t", f"{b - a:.3f}", "-i", str(v)]
                     idx = inputs.count("-i") - 1
-                    filters.append(f"[{idx}:v]{reframe(info, shot)},trim=duration={b - a:.3f},setpts=PTS-STARTPTS[p{k}]")
+                    filters.append(f"[{idx}:v]{reframe(info, shot, a, b)},trim=duration={b - a:.3f},setpts=PTS-STARTPTS[p{k}]")
                     labels.append(f"[p{k}]")
                 filters.append(f"{''.join(labels)}concat=n={len(labels)}:v=1:a=0,"
                                f"eq=brightness=-0.05:saturation=1.1,vignette=PI/5[bg]")
