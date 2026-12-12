@@ -48,7 +48,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   const newId = (started as { clip_id: string }).clip_id;
 
   try {
-    const { data: old } = await db.from("clips").select("id,track_id,segment_id,concept_id,subtitles,style,spec").eq("id", id).single();
+    const { data: old } = await db.from("clips").select("id,track_id,segment_id,concept_id,subtitles,style,spec,ai_mode,ai_shots").eq("id", id).single();
     if (!old) throw new Error("clip not found");
     const { data: t } = await db.from("tracks").select("storage_key,analysis").eq("id", old.track_id).single();
     if (!t) throw new Error("track not found");
@@ -76,6 +76,13 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
       if (data?.signedUrl) assetUrls.push(data.signedUrl);
     }
     const style = cleanStyle(old.style);
+    // AI clip: the revision re-cuts the same AI shots (no new generation, no new cost).
+    const aiUrls: string[] = [];
+    for (const x of (Array.isArray(old.ai_shots) ? old.ai_shots : []) as { storage_key?: string }[]) {
+      if (!x?.storage_key) continue;
+      const { data } = await bucket.createSignedUrl(x.storage_key, 1800);
+      if (data?.signedUrl) aiUrls.push(data.signedUrl);
+    }
 
     const res = await fetch(`${env.workerUrl.replace(/\/$/, "")}/revise`, {
       method: "POST",
@@ -89,6 +96,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
         asset_urls: assetUrls,
         subtitles: old.subtitles === "phrase" ? "phrase" : "word",
         ...(style ? { style } : {}),
+        ...(aiUrls.length && old.ai_mode ? { ai_shot_urls: aiUrls, ai_mode: old.ai_mode } : {}),
         feedback,
         revision_of: id,
         track_words: analysis.words ?? null,

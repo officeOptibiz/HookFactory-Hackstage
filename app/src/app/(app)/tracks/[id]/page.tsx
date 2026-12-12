@@ -9,6 +9,7 @@ import { HookExplorer } from "./HookExplorer";
 import { AssetsPanel } from "./AssetsPanel";
 import { RenderButton } from "./RenderButton";
 import { StylePicker } from "./StylePicker";
+import { ImagePicker } from "./ImagePicker";
 import { ReleaseToggle } from "./ReleaseToggle";
 import { TrackActions } from "./TrackActions";
 
@@ -42,7 +43,7 @@ export default async function WorkspacePage({ params }: Props) {
           <RenderButton
             trackId={ws.trackId}
             label={`Randează ${Math.min(ws.concepts.length, 9)} clipuri`}
-            busyLabel={`În randare · ${ws.rendering} rămase`}
+            busyLabel={ws.aiGenerating ? `Se generează cadrele AI… (${ws.aiGenerating} ${ws.aiGenerating === 1 ? "clip" : "clipuri"}, câteva minute)` : `În randare · ${ws.rendering} rămase`}
             state={ws.rendering > 0 ? "rendering" : ws.rendered > 0 ? "done" : "none"}
             className="btn btn-primary"
           />
@@ -55,6 +56,7 @@ export default async function WorkspacePage({ params }: Props) {
         {ws.bpm ? <span className="pill">{ws.duration} · {ws.bpm} BPM</span> : null}
       </div>
 
+      {ws.owned && ws.status === "ANALYZED" && ws.concepts.length ? <ImagePicker trackId={ws.trackId} assetCount={ws.assetCount} /> : null}
       {ws.owned && ws.status === "ANALYZED" && ws.concepts.length ? <StylePicker trackId={ws.trackId} /> : null}
 
       <section aria-label="Pipeline" className="grid-6">
@@ -76,7 +78,7 @@ export default async function WorkspacePage({ params }: Props) {
           <div className="row-between" style={{ alignItems: "baseline" }}>
             <h2 className="h2">Clipuri randate</h2>
             <span className="row" style={{ gap: 12 }}>
-              <span className="sub">{ws.rendered} gata{ws.rendering ? ` · ${ws.rendering} în randare` : ""}</span>
+              <span className="sub">{ws.rendered} gata{ws.rendering ? ` · ${ws.rendering} în randare` : ""}{ws.aiGenerating ? ` · se generează cadrele AI pentru ${ws.aiGenerating}…` : ""}</span>
               <Link href={`/clips/${ws.trackId}`} className="btn btn-sm">Vezi toate</Link>
             </span>
           </div>

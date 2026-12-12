@@ -134,6 +134,8 @@ export type RenderState = "none" | "rendering" | "done";
 export type WorkspaceView = Workspace & {
   status: Track["status"]; owned: boolean; assetCount: number; released: boolean;
   rendering: number; rendered: number; conceptState: Record<string, RenderState>;
+  /** clips still generating their AI shots (worker /ai-shots, minutes) */
+  aiGenerating: number;
 };
 
 export async function getWorkspace(trackId: string): Promise<WorkspaceView | null> {
@@ -141,7 +143,7 @@ export async function getWorkspace(trackId: string): Promise<WorkspaceView | nul
   const [{ data: t, error }, { data: concepts }, { data: clips }, { data: auth }, { count: assetCount }] = await Promise.all([
     sb.from("tracks").select("id,title,status,released,analysis,owner_id,updated_at").eq("id", trackId).maybeSingle(),
     sb.from("concepts").select("id,segment_id,template,on_screen_text,description,hashtags").eq("track_id", trackId).order("id"),
-    sb.from("clips").select("status,storage_key,concept_id,updated_at").eq("track_id", trackId),
+    sb.from("clips").select("status,storage_key,concept_id,updated_at,ai_phase").eq("track_id", trackId),
     sb.auth.getUser(),
     sb.from("assets").select("id", { count: "exact", head: true }).eq("track_id", trackId),
   ]);
@@ -193,6 +195,7 @@ export async function getWorkspace(trackId: string): Promise<WorkspaceView | nul
     released: Boolean(t.released),
     assetCount: assetCount ?? 0,
     rendering: rendering.length,
+    aiGenerating: rendering.filter((c) => c.ai_phase === "shots").length,
     rendered: done,
     conceptState,
     crumb: t.owner_id ? "Piese" : "Piese / Demo",
@@ -226,6 +229,7 @@ type ClipRow = {
   id: string; track_id: string; storage_key?: string | null; segment_id: string; template: string; status: ClipStatus; duration_s: number | null;
   render_ms: number | null; created_at: string; updated_at?: string;
   style?: unknown; revision_of?: string | null; feedback?: string | null;
+  ai_generated_background?: boolean; ai_mode?: "mix" | "only" | null; ai_phase?: "shots" | "render" | null; cost_usd?: number | string | null;
   concepts: { on_screen_text: string; description: string; hashtags: string[] } | null;
   tracks?: { title: string; analysis: Analysis | null } | null;
 };
@@ -249,10 +253,20 @@ function toTile(r: ClipRow, segs: Segment[]): ClipTile {
     created: ago(r.created_at),
     video: r.storage_key ? `/api/clips/${r.id}/video` : undefined,
     error: stuck ? "randarea s-a întrerupt" : r.status === "DRAFT" ? "randarea a eșuat" : undefined,
+    ai: Boolean(r.ai_generated_background || r.ai_mode),
+    aiMode: r.ai_mode ?? null,
+    aiPhase: r.status === "RENDERING" ? r.ai_phase ?? null : null,
+    cost: usd(r.cost_usd),
   };
 }
 
-const TILE_COLS = "id,track_id,storage_key,segment_id,template,status,duration_s,render_ms,created_at,updated_at,concepts(on_screen_text,description,hashtags)";
+/** "~1,80 $" for a positive estimated cost, otherwise undefined. */
+function usd(v: number | string | null | undefined) {
+  const n = Number(v ?? 0);
+  return n > 0 ? `~${n.toFixed(2).replace(".", ",")} $` : undefined;
+}
+
+const TILE_COLS = "id,track_id,storage_key,segment_id,template,status,duration_s,render_ms,created_at,updated_at,ai_generated_background,ai_mode,ai_phase,cost_usd,concepts(on_screen_text,description,hashtags)";
 
 /** Every clip of one track, newest first. */
 export async function getTrackClips(trackId: string): Promise<{ trackId: string; title: string; clips: ClipTile[] } | null> {
@@ -318,6 +332,8 @@ function toReviewItem(r: ClipRow, segs: Segment[]): ReviewItem {
     state: STATE[r.status] ?? "pending",
     video: r.storage_key ? `/api/clips/${r.id}/video` : undefined,
     revisionOf: r.revision_of ?? null,
+    ai: Boolean(r.ai_generated_background || r.ai_mode),
+    cost: usd(r.cost_usd),
     feedback: r.feedback ?? null,
     look: styleLabel(cleanStyle(r.style)) || (r.template === "pov" ? "POV implicit: fără versuri, doar caseta POV" : ""),
   };
@@ -327,7 +343,7 @@ export async function getReviewQueue() {
   const sb = await db();
   const { data, error } = await sb
     .from("clips")
-    .select("id,track_id,storage_key,segment_id,template,status,duration_s,render_ms,created_at,style,revision_of,feedback,concepts(on_screen_text,description,hashtags),tracks(title,analysis)")
+    .select("id,track_id,storage_key,segment_id,template,status,duration_s,render_ms,created_at,style,revision_of,feedback,ai_generated_background,ai_mode,cost_usd,concepts(on_screen_text,description,hashtags),tracks(title,analysis)")
     .in("status", ["PENDING_APPROVAL", "APPROVED", "REJECTED"])
     .order("created_at", { ascending: false })
     .limit(100);

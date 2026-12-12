@@ -118,6 +118,7 @@ export function ApprovalDesk({ tracks, initial }: { tracks: QueueTrack[]; initia
               </div>
             ) : null}
             {cur.look ? <div className="c-muted" style={{ fontSize: 12 }}>Aspect: {cur.look}</div> : null}
+            {cur.ai ? <div style={{ fontSize: 12, color: "#E2CCFF" }}>Conținut generat cu AI (cadre AI){cur.cost ? ` · cost estimat ${cur.cost}` : ""} · nu pleacă automat în Buffer, se postează manual cu eticheta AI.</div> : null}
             <label htmlFor="cm2" className="sr-only">Comentariu</label>
             <textarea id="cm2" rows={2} className="textarea" placeholder="ex: text mai mare, fără versuri, scoate ultimul vers…" value={comment} onChange={(e) => setComment(e.target.value)} />
           </div>

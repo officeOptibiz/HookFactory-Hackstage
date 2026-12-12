@@ -17,9 +17,17 @@ type ConceptRow = {
 };
 
 const MAX_PER_CALL = 9;
+/** AI shots per clip (worker defaults) and per request: the worker caps generation at 20 shots / day. */
+const AI_SHOTS = { mix: 3, only: 6 } as const;
+const MAX_AI_SHOTS_PER_CALL = 12;
+type AiMode = keyof typeof AI_SHOTS;
+type AiShot = { storage_key: string; ce_arata?: string | null };
 
 /**
- * POST { concept_ids?: string[], subtitles?: "word" | "phrase", style?: ClipStyle } -> 202 { clips: [...] }
+ * POST { concept_ids?: string[], subtitles?: "word" | "phrase", style?: ClipStyle,
+ *        image?: "video" | "mix" | "only", idea?: string } -> 202 { clips: [...] }
+ * image "mix" / "only": for each clip the worker first generates AI shots (POST /ai-shots,
+ * minutes; the clip shows "se generează cadrele AI…"), then renders with ai_shot_urls + ai_mode.
  * Without concept_ids: every concept of the track. For each concept, start_render()
  * opens a clip in RENDERING; after the response the app calls the worker's POST /render
  * one clip at a time (contracts/README.md) and records the result with finish_render().
@@ -30,8 +38,10 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   if (!env.workerUrl || !env.workerToken) throw new HttpError(503, "worker not configured (WORKER_URL / WORKER_TOKEN)");
   const { id } = await ctx.params;
   const { sb, user } = await requireUser();
-  const body = (await req.json().catch(() => ({}))) as { concept_ids?: unknown; subtitles?: unknown; style?: unknown };
+  const body = (await req.json().catch(() => ({}))) as { concept_ids?: unknown; subtitles?: unknown; style?: unknown; image?: unknown; idea?: unknown };
   const subtitles = body.subtitles === "phrase" ? "phrase" : "word";
+  const aiMode: AiMode | null = body.image === "mix" || body.image === "only" ? body.image : null;
+  const idea = typeof body.idea === "string" && body.idea.trim() ? body.idea.trim().slice(0, 500) : null;
 
   const { data: t } = await sb.from("tracks").select("id,owner_id,status,storage_key,analysis").eq("id", id).maybeSingle();
   if (!t || t.owner_id !== user.id) throw new HttpError(404, "track not found");
@@ -51,6 +61,10 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   const { data: concepts, error: cErr } = await q;
   if (cErr) throw cErr;
   if (!concepts?.length) throw new HttpError(404, "no concepts to render");
+  if (aiMode && concepts.length * AI_SHOTS[aiMode] > MAX_AI_SHOTS_PER_CALL) {
+    const max = Math.floor(MAX_AI_SHOTS_PER_CALL / AI_SHOTS[aiMode]);
+    throw new HttpError(400, `cadre AI: cel mult ${max} ${max === 1 ? "concept" : "concepte"} odată (plafon de cost) — randează conceptele pe rând`);
+  }
 
   // Look: the one sent with the request (also {} = template defaults), otherwise each
   // concept keeps the style of its last render, so a re-render looks the same.
@@ -66,7 +80,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   const jobs: { clipId: string; concept: ConceptRow; style: ClipStyle | null }[] = [];
   for (const c of (concepts as ConceptRow[]).slice(0, MAX_PER_CALL)) {
     const style = explicit ? picked : lastStyle.get(c.id) ?? null;
-    const { data, error } = await sb.rpc("start_render", { p_track_id: id, p_concept_id: c.id, p_subtitles: subtitles, p_style: style });
+    const { data, error } = await sb.rpc("start_render", { p_track_id: id, p_concept_id: c.id, p_subtitles: subtitles, p_style: style, p_ai_mode: aiMode });
     if (error) {
       if (error.code === "22023") continue; // already rendering
       throw error;
@@ -96,7 +110,30 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
           ? seg.words
           : (analysis.words ?? []).filter((w) => w.start_s >= seg.start_s && w.end_s <= seg.end_s);
 
-        const res = await fetch(`${env.workerUrl.replace(/\/$/, "")}/render`, {
+        const worker = env.workerUrl.replace(/\/$/, "");
+        // Step 1 (AI image only): generate the shots, keep them on the clip, sign them for /render.
+        let ai: { urls: string[]; cost: number } | null = null;
+        if (aiMode) {
+          const r = await fetch(`${worker}/ai-shots`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.workerToken}` },
+            body: JSON.stringify({ track_id: id, concept, words, idea, n: AI_SHOTS[aiMode], mode: aiMode }),
+            signal: AbortSignal.timeout(18 * 60 * 1000),
+          });
+          const shotsOut = (await r.json().catch(() => null)) as { cost_usd?: number; shots?: AiShot[]; detail?: string } | null;
+          if (!r.ok || !shotsOut?.shots?.length) throw new Error(`worker /ai-shots ${r.status}: ${shotsOut?.detail ?? "fără cadre"}`);
+          const shots = shotsOut.shots.map((x) => ({ storage_key: x.storage_key, ce_arata: x.ce_arata ?? null }));
+          await sb.rpc("set_clip_ai", { p_clip_id: clipId, p_phase: "render", p_shots: shots });
+          const urls: string[] = [];
+          for (const x of shots) {
+            const { data } = await bucket.createSignedUrl(x.storage_key, 1800);
+            if (data?.signedUrl) urls.push(data.signedUrl);
+          }
+          if (!urls.length) throw new Error("cadrele AI lipsesc din stocare");
+          ai = { urls, cost: Number(shotsOut.cost_usd ?? 0) };
+        }
+
+        const res = await fetch(`${worker}/render`, {
           method: "POST",
           headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.workerToken}` },
           body: JSON.stringify({
@@ -108,6 +145,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
             asset_urls: assetUrls,
             subtitles,
             ...(style ? { style } : {}),
+            ...(ai ? { ai_shot_urls: ai.urls, ai_mode: aiMode } : {}),
           }),
           signal: AbortSignal.timeout(5 * 60 * 1000),
         });
@@ -119,7 +157,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
         const { error } = await sb.rpc("finish_render", {
           p_clip_id: clipId, p_ok: true, p_storage_key: out.storage_key,
           p_duration_s: out.duration_s ?? null, p_render_ms: out.render_ms ?? null,
-          p_cost_usd: out.cost_usd ?? 0, p_ai_background: out.ai_generated_background ?? false,
+          p_cost_usd: (out.cost_usd ?? 0) + (ai?.cost ?? 0), p_ai_background: Boolean(ai) || (out.ai_generated_background ?? false),
         });
         if (error) throw error;
       } catch (err) {

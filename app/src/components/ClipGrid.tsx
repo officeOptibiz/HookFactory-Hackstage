@@ -58,10 +58,15 @@ export function ClipGrid({ clips, narrow }: { clips: ClipTile[]; narrow?: boolea
               ) : (
                 <span className="clip-tile-text">
                   {c.status === "RENDERING" ? <span className="spin" aria-hidden="true" style={{ display: "block", margin: "0 auto 10px", width: 22, height: 22 }} /> : null}
-                  {c.overlay}
+                  {c.aiPhase === "shots" ? "Se generează cadrele AI…" : c.overlay}
                 </span>
               )}
               <span className="phone-tag" style={{ top: 8, left: 8, fontSize: 10, padding: "2px 6px" }}>{c.kind}</span>
+              {c.ai ? (
+                <span className="phone-tag" title="Conținut generat cu AI" style={{ top: 8, left: "auto", right: 8, fontSize: 10, padding: "2px 6px", background: "#3A1F5C", color: "#E2CCFF" }}>
+                  AI{c.aiMode === "only" ? " · tot" : ""}{c.cost ? ` · ${c.cost}` : ""}
+                </span>
+              ) : null}
               <span className="clip-tile-over">
                 <span style={{ fontWeight: 600, lineHeight: 1.25 }}>{c.title}</span>
                 <span className="row-between mono" style={{ fontSize: 11, flexWrap: "nowrap" }}>

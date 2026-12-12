@@ -8,6 +8,9 @@ import type { ClipStyle } from "./style";
  * undefined = not touched: the server reuses each concept's last style.
  */
 const picked = new Map<string, ClipStyle>();
+/** "Imagine": video = artist video / photos, mix = + AI shots, only = AI shots only. */
+export type ImageMode = "video" | "mix" | "only";
+const image = new Map<string, ImageMode>();
 const subs = new Set<() => void>();
 
 export function setPickedStyle(trackId: string, style: ClipStyle) {
@@ -22,5 +25,20 @@ export function usePickedStyle(trackId: string): ClipStyle | undefined {
     (f) => { subs.add(f); return () => subs.delete(f); },
     () => picked.get(trackId),
     () => undefined,
+  );
+}
+
+export function setImageMode(trackId: string, mode: ImageMode) {
+  image.set(trackId, mode);
+  subs.forEach((f) => f());
+}
+export function getImageMode(trackId: string): ImageMode {
+  return image.get(trackId) ?? "video";
+}
+export function useImageMode(trackId: string): ImageMode {
+  return useSyncExternalStore(
+    (f) => { subs.add(f); return () => subs.delete(f); },
+    () => image.get(trackId) ?? "video",
+    () => "video" as ImageMode,
   );
 }

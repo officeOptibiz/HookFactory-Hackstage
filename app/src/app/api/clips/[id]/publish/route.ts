@@ -40,6 +40,8 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   if (!c || c.tracks?.owner_id !== user.id) throw new HttpError(404, "clip not found");
   if (c.status === "SCHEDULED") throw new HttpError(409, "clipul e deja în Buffer");
   if (c.status !== "APPROVED") throw new HttpError(409, "doar clipurile aprobate merg în Buffer");
+  // Platforms' AI label cannot be set through Buffer's API: AI clips are posted by hand.
+  if (c.ai_generated_background) throw new HttpError(409, "clip cu cadre AI: nu pleacă automat în Buffer — descarcă-l și postează-l manual, cu eticheta „Conținut generat cu AI”");
   if (!c.storage_key) throw new HttpError(409, "clipul nu are fișier video");
 
   const all = await listChannels();
