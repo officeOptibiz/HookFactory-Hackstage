@@ -1,7 +1,11 @@
-"""Analiza audio: tempo, beat-uri, energie, repetiție (+ versuri) -> 3 hook-uri candidate de 15-20 s.
+"""Analiza audio: tempo, beat-uri, energie, repetiție (+ versuri) -> 3 hook-uri de 15-20 s.
+
+Candidați pe tipuri, găsiți din semnal: chorus (refren), drop (intrare bruscă de energie), verse (strofă).
+Un LLM alege finala de 3 și explică alegerea; fără LLM (sau dacă pică) alegem din semnal, câte unul pe tip.
 
 Utilizare:
-    python analyze.py piesa.mp3 [--track-id trk_demo01] [--provider local|openai|none] [--vocals vocals.wav] [--out segments.json]
+    python analyze.py piesa.mp3 [--track-id trk_demo01] [--provider local|openai|none] [--vocals vocals.wav]
+                                [--no-llm] [--out segments.json]
 
 Ieșire: JSON valid după contracts/schemas/segments.schema.json
 """
@@ -24,9 +28,9 @@ SR = 22050
 HOP = 512
 MIN_LEN, TARGET_LEN, MAX_LEN = 15.0, 17.0, 20.0
 N_HOOKS = 3
-WEIGHTS = {"energy": 0.45, "repetition": 0.35, "vocal_density": 0.20}
-ENTRY_BONUS = 0.10  # bonus pentru ferestre care încep pe o creștere de energie (intrarea în refren)
-
+PER_KIND = 3        # câți candidați păstrăm din fiecare tip pentru LLM
+RISE_BEATS = 8      # câte beat-uri înainte/după comparăm pentru drop
+KIND_LABEL = {"chorus": "refren", "drop": "drop", "verse": "strofă"}
 
 def _norm(x):
     x = np.asarray(x, dtype=float)
@@ -79,62 +83,253 @@ def candidate_windows(beat_times, duration):
     return out
 
 
-def pick_hooks(windows, energy, repetition, words):
-    scored = []
-    for i, j, start, end in windows:
-        e = float(np.mean(energy[i:j]))
-        r = float(np.mean(repetition[i:j]))
-        v = vocal_coverage(words, start, end) if words else 0.0
-        w = WEIGHTS if words else {"energy": 0.55, "repetition": 0.45, "vocal_density": 0.0}
-        entry = max(0.0, float(np.mean(energy[i:i + 4]) - np.mean(energy[max(0, i - 4):i] if i else energy[:1])))
-        score = (1 - ENTRY_BONUS) * (w["energy"] * e + w["repetition"] * r + w["vocal_density"] * v) + ENTRY_BONUS * entry
-        scored.append({"start_s": start, "end_s": end, "score": score,
-                       "features": {"energy": e, "repetition": r, "vocal_density": v}})
-    scored.sort(key=lambda s: s["score"], reverse=True)
+def _tokens(words, start, end):
+    return {"".join(ch for ch in w["w"].lower() if ch.isalnum())
+            for w in words if w["start_s"] >= start and w["end_s"] <= end} - {""}
 
+
+def phrase_start(words, start):
+    """1 dacă fereastra începe la începutul unei fraze cântate (pauză înainte, primul cuvânt imediat după start)."""
+    for k, w in enumerate(words):
+        if w["start_s"] >= start - 0.15:
+            gap = w["start_s"] - (words[k - 1]["end_s"] if k else 0.0)
+            return 1.0 if w["start_s"] - start <= 0.6 and gap >= 0.3 else 0.0
+    return 0.0
+
+
+def score_windows(windows, energy, repetition, words):
+    """Pentru fiecare fereastră: trăsăturile din semnal și scorul pe fiecare tip (chorus / drop / verse)."""
+    rows = []
+    for i, j, start, end in windows:
+        before = energy[max(0, i - RISE_BEATS):i]
+        rise = float(np.mean(energy[i:i + RISE_BEATS]) - np.mean(before)) if len(before) >= 4 else 0.0
+        rows.append({
+            "i": i, "j": j, "start_s": start, "end_s": end,
+            "energy": float(np.mean(energy[i:j])),
+            "repetition": float(np.mean(repetition[i:j])),
+            "vocal_density": vocal_coverage(words, start, end) if words else 0.0,
+            "rise": max(0.0, rise),
+            "energy_after": float(np.mean(energy[i:i + RISE_BEATS])),
+            "phrase_start": phrase_start(words, start) if words else 0.0,
+            "tokens": _tokens(words, start, end) if words else set(),
+        })
+    max_rise = max((r["rise"] for r in rows), default=0.0) or 1.0
+    for r in rows:
+        r["rise"] /= max_rise
+        e, rep, v, ph = r["energy"], r["repetition"], r["vocal_density"], r["phrase_start"]
+        r["scores"] = {
+            # refren: se repetă, are voce, energie mare, începe pe frază
+            "chorus": 0.40 * rep + 0.30 * e + 0.20 * v + 0.10 * ph if words else 0.55 * rep + 0.45 * e,
+            # drop: cea mai mare creștere bruscă de energie, energie mare imediat după; vocea nu contează
+            "drop": 0.60 * r["rise"] + 0.40 * r["energy_after"],
+            # strofă: voce multă, material care NU se repetă, începe pe frază
+            "verse": 0.45 * v + 0.35 * (1 - rep) + 0.10 * e + 0.10 * ph,
+        }
+    return rows
+
+
+def _overlap(a, b):
+    return max(0.0, min(a["end_s"], b["end_s"]) - max(a["start_s"], b["start_s"]))
+
+
+def same_content(a, b):
+    """Același material: se suprapun în timp sau au aproape aceleași versuri (refrenul repetat)."""
+    if _overlap(a, b) > 0:
+        return True
+    ta, tb = a["tokens"], b["tokens"]
+    return len(ta) >= 4 and len(tb) >= 4 and len(ta & tb) / len(ta | tb) >= 0.5
+
+
+def candidates_by_kind(rows, has_words):
+    """Până la PER_KIND candidați pe tip, aleși pe rând (refren, drop, strofă, refren, ...).
+
+    Refrenele pot avea aceleași versuri între ele (apariții diferite ale refrenului), dar nu se suprapun în timp.
+    Un drop sau o strofă nu are voie să repete materialul niciunui candidat deja ales, ca tipurile să rămână distincte.
+    """
+    kinds = ["chorus", "drop"] + (["verse"] if has_words else [])
+    ranked = {}
+    for kind in kinds:
+        eligible = [r for r in rows if kind != "drop" or r["rise"] >= 0.2]
+        if kind == "verse":
+            eligible = [r for r in eligible if r["vocal_density"] >= 0.4]
+        ranked[kind] = sorted(eligible, key=lambda r: r["scores"][kind], reverse=True)
+
+    pool = []
+    for _ in range(PER_KIND):
+        for kind in kinds:
+            for r in ranked[kind]:
+                ok = all(_overlap(r, c) == 0 if kind == c["kind"] == "chorus" else not same_content(r, c)
+                         for c in pool)
+                if ok:
+                    pool.append(dict(r, kind=kind, score=r["scores"][kind]))
+                    break
+    for n, c in enumerate(pool, 1):
+        c["cid"] = f"c{n}"
+    return pool
+
+
+def pick_by_signal(pool):
+    """Fără LLM: cel mai bun candidat din fiecare tip, apoi completăm cu următorii, fără material repetat."""
+    best = {}
+    for c in pool:
+        if c["kind"] not in best or c["score"] > best[c["kind"]]["score"]:
+            best[c["kind"]] = c
+    order = sorted(best.values(), key=lambda c: c["score"], reverse=True)
+    order += sorted((c for c in pool if c not in order), key=lambda c: c["score"], reverse=True)
     hooks = []
-    for c in scored:  # fără suprapuneri între hook-uri
-        if all(c["end_s"] <= h["start_s"] or c["start_s"] >= h["end_s"] for h in hooks):
+    for c in order:
+        if all(not same_content(c, h) for h in hooks):
             hooks.append(c)
         if len(hooks) == N_HOOKS:
             break
     return hooks
 
 
+PICK_SCHEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["picks"],
+    "properties": {"picks": {"type": "array", "items": {
+        "type": "object", "additionalProperties": False, "required": ["candidate_id", "reason"],
+        "properties": {"candidate_id": {"type": "string"}, "reason": {"type": "string"}},
+    }}},
+}
+
+PICK_SYSTEM = """Ești A&R / social media strategist la un label muzical. Alegi fragmentele de 15-20 s dintr-o piesă care merg cel mai bine ca clipuri scurte (TikTok, Reels, Shorts).
+Primești candidați deja găsiți din semnalul audio, fiecare cu un tip: chorus (refren), drop (intrare bruscă de energie, poate fi instrumental), verse (strofă).
+Reguli:
+- Alege exact 3 candidați, ordonați de la cel mai bun la cel mai slab. Preferă câte unul din fiecare tip disponibil; renunță la diversitate doar dacă un tip are doar candidați clar slabi.
+- Nu alege doi candidați care se suprapun în timp sau au practic aceleași versuri: respectă câmpul "nu_se_poate_alege_impreuna_cu".
+- Contează: primele 2 secunde prind atenția, versuri ușor de reținut și de cântat, impact emoțional, energie.
+- Pentru fiecare: "reason" în română, 1-2 propoziții, bazat pe datele primite (energie, repetiție, voce, creșterea de energie, versuri). Nu inventa lucruri care nu reies din date. Spune ce tip de clip i s-ar potrivi."""
+
+
+def pick_by_llm(pool, tempo, duration):
+    from llm import chat_json
+    has_words = any(c["words"] for c in pool)
+    lines = []
+    for c in pool:
+        line = {
+            "id": c["cid"], "tip": c["kind"],
+            "interval": f"{c['start_s']:.1f}-{c['end_s']:.1f} s",
+            "scor_semnal": round(c["score"], 2),
+            "energie": round(c["energy"], 2), "repetitie": round(c["repetition"], 2),
+            "crestere_energie_la_start": round(c["rise"], 2),
+            "nu_se_poate_alege_impreuna_cu": [o["cid"] for o in pool if o is not c and same_content(c, o)],
+        }
+        if has_words:
+            line |= {"voce": round(c["vocal_density"], 2), "incepe_pe_fraza": bool(c["phrase_start"]),
+                     "versuri": c["lyrics"] or "(fără voce: instrumental)"}
+        lines.append(line)
+    note = "" if has_words else ("\nATENȚIE: piesa nu a fost transcrisă, deci nu știm unde e voce și ce versuri are. "
+                                 "Nu afirma că un fragment e instrumental sau fără voce; judecă doar după energie și repetiție.")
+    user = (f"Piesă de {duration:.0f} s, tempo {tempo:.0f} BPM.{note}\nCandidați:\n"
+            + json.dumps(lines, ensure_ascii=False, indent=1))
+    by_id = {c["cid"]: c for c in pool}
+
+    def check(data):
+        ids = [p["candidate_id"] for p in data["picks"]]
+        unknown = [i for i in ids if i not in by_id]
+        if unknown:
+            return f"Id-uri inexistente: {unknown}. Alege doar din candidații primiți."
+        clashes = [f"{a}+{b}" for k, a in enumerate(ids) for b in ids[k + 1:] if same_content(by_id[a], by_id[b])]
+        if clashes:
+            return (f"Perechile {clashes} se suprapun sau repetă aceleași versuri (vezi nu_se_poate_alege_impreuna_cu). "
+                    "Înlocuiește unul din fiecare pereche și trimite din nou toate cele 3 alegeri.")
+        if len(ids) < min(N_HOOKS, len(pick_by_signal(pool))):
+            return f"Ai ales {len(ids)}; trebuie exact {N_HOOKS}."
+        return None
+
+    data = chat_json(PICK_SYSTEM, user, PICK_SCHEMA, name="hook_picks", check=check)
+    hooks = []
+    for p in data["picks"]:
+        c = by_id.get(p["candidate_id"])
+        if c is None or any(same_content(c, h) for h in hooks):
+            print(f"! LLM: ignor {p['candidate_id']} (inexistent sau repetă un hook ales)", file=sys.stderr)
+            continue
+        hooks.append(dict(c, reason=p["reason"].strip()))
+        if len(hooks) == N_HOOKS:
+            break
+    if not hooks:
+        raise RuntimeError("LLM-ul nu a ales niciun candidat valid")
+    # dacă a ales mai puțin de 3 valizi, completăm din semnal
+    for c in pick_by_signal(pool):
+        if len(hooks) == N_HOOKS:
+            break
+        if all(not same_content(c, h) for h in hooks):
+            hooks.append(c)
+    return hooks
+
+
 def default_reason(h):
-    """Explicație din semnal; LLM-ul o rescrie la pasul de concepte (13:00)."""
-    f = h["features"]
-    parts = [f"energie {f['energy']:.0%}", f"repetiție {f['repetition']:.0%}"]
-    if f["vocal_density"]:
-        parts.append(f"voce {f['vocal_density']:.0%} din fereastră")
-    return f"{h['start_s']:.1f}–{h['end_s']:.1f} s: " + ", ".join(parts) + "."
+    """Explicație din semnal, folosită când nu e LLM."""
+    parts = [f"energie {h['energy']:.0%}", f"repetiție {h['repetition']:.0%}"]
+    if h["kind"] == "drop":
+        parts.append(f"creștere de energie la start {h['rise']:.0%}")
+    if h["vocal_density"]:
+        parts.append(f"voce {h['vocal_density']:.0%} din fereastră")
+    return f"{KIND_LABEL[h['kind']].capitalize()}, {h['start_s']:.1f}–{h['end_s']:.1f} s: " + ", ".join(parts) + "."
 
 
-def analyze(path, track_id="trk_local", provider=None, vocals_path=None):
+def cached_transcribe(path, provider):
+    """Transcrierea se salvează în worker/tmp/ ca să nu plătim API-ul la fiecare rulare pe aceeași piesă."""
+    import hashlib
+    import os
+    prov = provider or os.getenv("TRANSCRIBE_PROVIDER", "local")
+    if prov == "none":
+        return transcribe(path, prov)
+    digest = hashlib.sha1(Path(path).read_bytes()).hexdigest()[:12]
+    cache = Path(__file__).resolve().parent / "tmp" / f"words_{digest}_{prov}.json"
+    if cache.exists():
+        return prov, json.loads(cache.read_text())
+    prov, words = transcribe(path, prov)
+    cache.parent.mkdir(exist_ok=True)
+    cache.write_text(json.dumps(words, ensure_ascii=False))
+    return prov, words
+
+
+def analyze(path, track_id="trk_local", provider=None, vocals_path=None, use_llm=True):
     y, sr = librosa.load(path, sr=SR, mono=True)
     duration = len(y) / sr
     tempo, beat_times, energy, repetition = audio_features(y, sr)
 
-    provider, words = transcribe(vocals_path or path, provider)
-    hooks = pick_hooks(candidate_windows(beat_times, duration), energy, repetition, words)
-    if not hooks:  # piesă mai scurtă de 15 s: o singură fereastră cu toată piesa
-        hooks = [{"start_s": 0.0, "end_s": duration, "score": 0.0,
-                  "features": {"energy": 0.0, "repetition": 0.0, "vocal_density": 0.0}}]
+    provider, words = cached_transcribe(vocals_path or path, provider)
+    rows = score_windows(candidate_windows(beat_times, duration), energy, repetition, words)
+    pool = candidates_by_kind(rows, bool(words))
+    for c in pool:
+        c["words"] = [w for w in words if w["start_s"] >= c["start_s"] and w["end_s"] <= c["end_s"]]
+        c["lyrics"] = " ".join(w["w"] for w in c["words"])
+
+    hooks, picker = [], "signal"
+    if pool and use_llm:
+        try:
+            hooks, picker = pick_by_llm(pool, tempo, duration), "llm"
+        except Exception as e:  # LLM-ul e opțional: fără el alegem din semnal
+            print(f"! LLM indisponibil ({e}); aleg din semnal", file=sys.stderr)
+    if pool and not hooks:
+        hooks = pick_by_signal(pool)
+    print(f"  {len(pool)} candidați ({', '.join(c['kind'] for c in pool)}), ales de: {picker}", file=sys.stderr)
 
     segments = []
     for rank, h in enumerate(hooks, 1):
-        seg_words = [w for w in words if w["start_s"] >= h["start_s"] and w["end_s"] <= h["end_s"]]
         segments.append({
             "id": f"seg_{rank}",
             "rank": rank,
+            "kind": h["kind"],
             "start_s": round(h["start_s"], 3),
             "end_s": round(h["end_s"], 3),
-            "score": round(min(1.0, h["score"]), 4),  # ponderile însumează 1, deci scorul e în [0, 1]
-            "features": {k: round(v, 4) for k, v in h["features"].items()},
-            "lyrics": " ".join(w["w"] for w in seg_words),
-            "words": seg_words,
-            "reason": default_reason(h),
+            "score": round(min(1.0, max(0.0, h["score"])), 4),
+            "features": {"energy": round(h["energy"], 4), "repetition": round(h["repetition"], 4),
+                         "vocal_density": round(h["vocal_density"], 4)},
+            "lyrics": h["lyrics"],
+            "words": h["words"],
+            "reason": h.get("reason") or default_reason(h),
         })
+    if not segments:  # piesă mai scurtă de 15 s: o singură fereastră cu toată piesa
+        segments = [{"id": "seg_1", "rank": 1, "start_s": 0.0, "end_s": round(duration, 3), "score": 0.0,
+                     "features": {"energy": 0.0, "repetition": 0.0, "vocal_density": 0.0},
+                     "lyrics": " ".join(w["w"] for w in words), "words": words,
+                     "reason": "Piesa e mai scurtă de 15 s; folosim toată piesa."}]
 
     return {
         "track_id": track_id,
@@ -160,10 +355,11 @@ def main():
     ap.add_argument("--track-id", default="trk_local")
     ap.add_argument("--provider", choices=["local", "openai", "none"])
     ap.add_argument("--vocals", help="stem de voce (Demucs) folosit doar pentru transcriere")
+    ap.add_argument("--no-llm", action="store_true", help="alege hook-urile doar din semnal")
     ap.add_argument("--out")
     a = ap.parse_args()
 
-    result = analyze(a.audio, a.track_id, a.provider, a.vocals)
+    result = analyze(a.audio, a.track_id, a.provider, a.vocals, use_llm=not a.no_llm)
     validate(result)
     text = json.dumps(result, ensure_ascii=False, indent=2)
     if a.out:
@@ -172,7 +368,8 @@ def main():
     else:
         print(text)
     for s in result["segments"]:
-        print(f"  #{s['rank']} {s['start_s']:.1f}-{s['end_s']:.1f}s score={s['score']} {s['reason']}", file=sys.stderr)
+        print(f"  #{s['rank']} [{s.get('kind', '?')}] {s['start_s']:.1f}-{s['end_s']:.1f}s score={s['score']} {s['reason']}",
+              file=sys.stderr)
 
 
 if __name__ == "__main__":
