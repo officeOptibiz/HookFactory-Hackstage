@@ -257,12 +257,12 @@ def ai_plan_of(concept, words, spec):
     if mode == "secventa":
         dur = spec.get("duration_s") or ((ws[-1]["end_s"] - ws[0]["start_s"]) if ws else 20)
         seq = veo.sequence_prompt(concept, ws, dur, spec.get("idea"), spec.get("look_hint"),
-                                  spec.get("song"), spec.get("trend"))
+                                  spec.get("song"), spec.get("trend"), cast=spec.get("cast") or "oameni")
         return {"mode": mode, "intelegere": seq.pop("intelegere"), "secventa": seq,
                 **veo.estimate(mode, seconds=seq["secunde"])}
     n = max(1, min(8, int(spec.get("n") or (6 if mode == "only" else 3))))
     cadre = veo.shot_prompts(concept, ws, spec.get("idea"), n, spec.get("look_hint"), only=mode == "only",
-                             song=spec.get("song"), trend=spec.get("trend"))
+                             song=spec.get("song"), trend=spec.get("trend"), cast=spec.get("cast") or "oameni")
     intel = cadre[0].get("intelegere") if cadre else None
     cadre = [{k: v for k, v in c.items() if k != "intelegere"} for c in cadre]
     return {"mode": mode, "intelegere": intel, "cadre": cadre, **veo.estimate(mode, n=len(cadre))}
@@ -281,6 +281,9 @@ class AiShotsRequest(BaseModel):
     engine: Optional[Literal["omni", "seedance"]] = None
     # doar Seedance: poze ale artistului (URL-uri semnate, max 9) → artistul apare în cadre (reference-to-video)
     ref_image_urls: Optional[list[str]] = None
+    # cine apare în cadre: oameni (personaje inventate, cu față și emoții — implicit) | artist (din ref_image_urls,
+    # cu acordul lui) | anonim (siluete, fără fețe)
+    cast: Literal["oameni", "artist", "anonim"] = "oameni"
     # context pentru regizorul AI (recomandat): {"title", "artist", "versuri": <tot textul piesei>, "tempo_bpm",
     # "kind": "chorus"|..., "energy": 0–1}; și trendul ales: {"nume", "format", "idee"} (de la /trends)
     song: Optional[dict] = None
@@ -296,7 +299,8 @@ class AiShotsRequest(BaseModel):
 def _spec(req):
     return {"n": req.n, "idea": req.idea, "look_hint": req.look_hint, "quality": req.quality, "mode": req.mode,
             "song": req.song, "trend": req.trend, "duration_s": req.duration_s, "plan": req.plan,
-            "engine": req.engine, "ref_image_urls": req.ref_image_urls}
+            "engine": req.engine, "ref_image_urls": req.ref_image_urls,
+            "cast": req.cast}
 
 
 @app.post("/ai-plan", dependencies=[Depends(auth)])

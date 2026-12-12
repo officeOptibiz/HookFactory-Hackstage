@@ -314,3 +314,7 @@ Artistul (din poză + vocea clonată) spune un teaser de 15–25 s la cameră, 9
    - `image_url`: poză frontală, bine luminată (URL semnat); `voice_sample_url`: mostră curată de voce ~1 min (fără muzică) → clonare instant, `voice_id` păstrat în `twin/voices/` (o singură clonare per mostră).
    - Aceeași poză + script + voce = același fișier, fără cost nou. Dosarul `twin/` nu are regulă RLS → app-ul semnează cu cheia de server (ca la `ai/`).
 - `/health` → `"twin": "heygen" | null`.
+
+## Personaje în cadrele AI: `cast` (12 dec., noapte)
+
+`"cast"` la `/ai-plan`, `/ai-shots`: **`oameni`** (implicit) — 1–2 personaje inventate (adulți), cu față și emoții reale, descrise identic în fiecare prompt ca să rămână aceiași, în locuri reale din România, ca un scurtmetraj; metaforele prin acțiuni și obiecte reale, fără efecte abstracte („lumină lichidă”). **`artist`** — artistul din `ref_image_urls` (doar Seedance, cu acordul lui). **`anonim`** — siluete, fără fețe (comportamentul vechi). Planul-secvență cu oameni: max 2 locuri, 3–4 acțiuni, prompturi ≤140 de cuvinte. În app: „Personaje” în panoul „Randează”.
