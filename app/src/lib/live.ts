@@ -4,7 +4,7 @@
  */
 import type { ClipTile, Concept, Hook, JournalRow, MobileReview, ReviewItem, ReviewState, TrackRow, Workspace } from "./view";
 import { C } from "./view";
-import { defaultDescription, normalizeTags } from "./caption";
+import { defaultDescription, defaultYoutubeTitle, normalizeTags } from "./caption";
 import { env } from "./env";
 import { supabaseServer } from "./supabase/server";
 import type { Clip, ClipStatus, Track } from "./types";
@@ -460,7 +460,7 @@ export async function getMobileReview(token: string): Promise<MobileReview | nul
 export type PublishClip = ClipTile & {
   trackId: string; track: string; bufferPostId: string | null; owned: boolean;
   /** What the post says when the user leaves the fields empty. */
-  defaultText: string; defaultTags: string;
+  defaultText: string; defaultTags: string; defaultYtTitle: string;
 };
 
 /** Approved clips waiting for Buffer + clips already sent there, newest first. */
@@ -485,5 +485,6 @@ export async function getPublishClips(): Promise<PublishClip[]> {
     owned: Boolean(auth.user && r.tracks?.owner_id === auth.user.id),
     defaultText: defaultDescription({ overlay: r.concepts?.on_screen_text, artist: r.tracks?.artist, title: r.tracks?.title }),
     defaultTags: normalizeTags(r.concepts?.hashtags ?? []),
+    defaultYtTitle: defaultYoutubeTitle({ overlay: r.concepts?.on_screen_text, artist: r.tracks?.artist, title: r.tracks?.title }),
   }));
 }

@@ -40,7 +40,7 @@
 - [x] **B** — stări blocante: randarea / analiza nu mai pot fi pornite de două ori (nici după refresh), re-randarea cere confirmare; randările blocate > 20 min nu mai blochează
 - [x] **B** — „Clipuri randate” pe pagina piesei + `/clips` (grilă pe piese) → `/clips/[id]` (grilă de randări cu player)
 - [x] **B** — aprobare pe telefon în casetă 9:16; în „Aprobări” coada e pe piese, link-ul de jurat e pentru piesa afișată
-- [x] **B** — **Buffer legat**: `/buffer` arată canalul TikTok și coada reală; clipul APPROVED se trimite din app (coadă / dată anume / acum), cu descriere și tag-uri opționale → SCHEDULED în jurnal. **Testat: clipul a ajuns pe TikTok.**
+- [x] **B** — **Buffer legat**: `/buffer` arată canalele (TikTok + YouTube Shorts) și coada reală; clipul APPROVED se trimite din app (coadă / dată anume / acum), cu descriere și tag-uri opționale → SCHEDULED în jurnal. **Testat: clipul a ajuns pe TikTok.**
 
 ## A — de făcut
 
@@ -90,8 +90,8 @@
 - [ ] Afișare `kind` (Refren / Drop / Strofă) și `reason` pe hook; hook-ul pe forma de undă
 - [ ] QR spre pagina de aprobare (pentru jurat, la demo)
 - [ ] Eticheta AI și costul per clip afișate (scoase în `0310c37` — de decis dacă revin)
-- [x] Buffer: clipul aprobat intră în coada contului de test (TikTok `optibizhackstage`), cu descriere / tag-uri opționale
-- [ ] Pagina de detectare a scurgerilor (urci fișierul → afli destinatarul) — macheta e în `/leaks` cu date exemplu; se leagă când A are `POST /detect`
+- [x] Buffer: clipul aprobat intră în coada contului de test (TikTok `optibizhackstage` + YouTube Shorts `Optibiz`, unul sau ambele deodată), cu descriere / tag-uri / titlu YouTube opționale
+- [x] **Pagina de scurgeri legată (B)**: `/leaks` creează preview-uri mp3 cu watermark per destinatar (worker `/watermark` → `add_watermark` în DB → link 24 h) și detectează din fișierul găsit (worker `/detect` cu toate watermark-urile ca candidați → destinatarul). Fără date exemplu.
 - [ ] (dacă decidem) Afișare trenduri pe hook
 - [ ] (dacă decidem) Workflow n8n → HeyGen pentru AI Twin; export în `/n8n`
 - [ ] Pitch: 4 slide-uri + demo 60 s / 4 min, răspunsuri pentru întrebări (drepturi, cost, scalare, om vs. AI)

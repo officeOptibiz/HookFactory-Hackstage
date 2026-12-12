@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
-import { buildCaption, defaultDescription, normalizeTags } from "@/lib/caption";
-import { createVideoPost, listChannels, uploadVideoFromUrl, type PublishMode } from "@/lib/buffer";
+import { buildCaption, defaultDescription, defaultYoutubeTitle, normalizeTags } from "@/lib/caption";
+import { createVideoPost, listChannels, uploadVideoFromUrl, type PublishMode, type YoutubePrivacy } from "@/lib/buffer";
 import { env } from "@/lib/env";
 import { handle, HttpError } from "@/lib/http";
 
@@ -9,7 +9,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 /**
- * POST { channel_id, mode: "queue" | "now" | "at", due_at?, text?, tags? } -> 200 { buffer_post_id, due_at }
+ * POST { channel_ids: [...], mode: "queue" | "now" | "at", due_at?, text?, tags?, yt_title?, yt_privacy? }
+ *   -> 200 { posts: [{ channel, id, dueAt }], failed: [] } (207 when some channels failed)
  * Sends an APPROVED clip of the user's own track to Buffer: Buffer downloads the mp4
  * from a short-lived signed URL, the post is created on the channel, then
  * schedule_clip() moves the clip to SCHEDULED (audited).
@@ -17,7 +18,7 @@ export const maxDuration = 300;
 export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: string }> }) => {
   const { id } = await ctx.params;
   const { sb, user } = await requireUser();
-  const body = (await req.json().catch(() => ({}))) as { channel_id?: unknown; mode?: unknown; due_at?: unknown; text?: unknown; tags?: unknown };
+  const body = (await req.json().catch(() => ({}))) as { channel_id?: unknown; channel_ids?: unknown; mode?: unknown; due_at?: unknown; text?: unknown; tags?: unknown; yt_title?: unknown; yt_privacy?: unknown };
   const mode: PublishMode = body.mode === "now" || body.mode === "at" ? body.mode : "queue";
   let dueAt: string | null = null;
   if (mode === "at") {
@@ -41,25 +42,41 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   if (c.status !== "APPROVED") throw new HttpError(409, "doar clipurile aprobate merg în Buffer");
   if (!c.storage_key) throw new HttpError(409, "clipul nu are fișier video");
 
-  const channels = await listChannels();
-  const channel = channels.find((ch) => ch.id === body.channel_id) ?? (channels.length === 1 ? channels[0] : undefined);
-  if (!channel) throw new HttpError(400, "alege un canal Buffer");
-  if (channel.isDisconnected) throw new HttpError(409, `canalul ${channel.name} e deconectat în Buffer`);
+  const all = await listChannels();
+  const wanted = Array.isArray(body.channel_ids) ? body.channel_ids.filter((x): x is string => typeof x === "string") : typeof body.channel_id === "string" ? [body.channel_id] : [];
+  const channels = wanted.length ? all.filter((ch) => wanted.includes(ch.id)) : all.length === 1 ? all : [];
+  if (!channels.length) throw new HttpError(400, "alege cel puțin un canal Buffer");
+  const off = channels.find((ch) => ch.isDisconnected);
+  if (off) throw new HttpError(409, `canalul ${off.name} e deconectat în Buffer`);
 
   // Empty fields fall back to the concept: on-screen text + "artist — title", and its hashtags.
-  const description = typeof body.text === "string" && body.text.trim()
-    ? body.text.trim().slice(0, 2000)
-    : defaultDescription({ overlay: c.concepts?.on_screen_text, artist: c.tracks?.artist, title: c.tracks?.title });
+  const base = { overlay: c.concepts?.on_screen_text, artist: c.tracks?.artist, title: c.tracks?.title };
+  const description = typeof body.text === "string" && body.text.trim() ? body.text.trim().slice(0, 2000) : defaultDescription(base);
   const tags = typeof body.tags === "string" && body.tags.trim() ? normalizeTags(body.tags) : normalizeTags(c.concepts?.hashtags ?? []);
   const text = buildCaption(description, tags);
+  const youtube = {
+    title: (typeof body.yt_title === "string" && body.yt_title.trim() ? body.yt_title.trim() : defaultYoutubeTitle(base)).slice(0, 100),
+    privacy: (body.yt_privacy === "unlisted" || body.yt_privacy === "private" ? body.yt_privacy : "public") as YoutubePrivacy,
+  };
 
   const { data: signed } = await sb.storage.from(env.storageBucket).createSignedUrl(c.storage_key, 600);
   if (!signed?.signedUrl) throw new HttpError(409, "fișierul video lipsește din stocare");
 
+  // Upload once, attach the same asset to one post per channel.
   const assetId = await uploadVideoFromUrl(signed.signedUrl, `${c.id}.mp4`);
-  const post = await createVideoPost({ channel, text, assetId, mode, dueAt, aiGenerated: c.ai_generated_background });
+  const done: { channel: string; id: string; dueAt: string | null }[] = [];
+  const failed: { channel: string; error: string }[] = [];
+  for (const channel of channels) {
+    try {
+      const post = await createVideoPost({ channel, text, assetId, mode, dueAt, aiGenerated: c.ai_generated_background, youtube });
+      done.push({ channel: channel.service, id: post.id, dueAt: post.dueAt ?? dueAt });
+    } catch (e) {
+      failed.push({ channel: channel.service, error: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  if (!done.length) throw new HttpError(502, failed.map((f) => `${f.channel}: ${f.error}`).join(" · "));
 
-  const { error } = await sb.rpc("schedule_clip", { p_clip_id: c.id, p_buffer_post_id: post.id, p_due_at: post.dueAt ?? dueAt });
+  const { error } = await sb.rpc("schedule_clip", { p_clip_id: c.id, p_buffer_post_id: done.map((d) => d.id).join(","), p_due_at: done[0].dueAt });
   if (error) throw error;
-  return NextResponse.json({ ok: true, buffer_post_id: post.id, due_at: post.dueAt ?? dueAt });
+  return NextResponse.json({ ok: true, posts: done, failed }, { status: failed.length ? 207 : 200 });
 });

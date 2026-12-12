@@ -121,11 +121,28 @@ export async function uploadVideoFromUrl(url: string, name: string): Promise<str
 }
 
 export type PublishMode = "queue" | "now" | "at";
+export type YoutubePrivacy = "public" | "unlisted" | "private";
+/** YouTube needs a title (max 100) and a category on create; clips go out as Shorts in "Music". */
+export type YoutubeOptions = { title: string; privacy: YoutubePrivacy };
 
 /** Creates a video post on one channel. */
 export async function createVideoPost(input: {
   channel: BufferChannel; text: string; assetId: string; mode: PublishMode; dueAt?: string | null; aiGenerated?: boolean;
+  youtube?: YoutubeOptions;
 }): Promise<{ id: string; dueAt: string | null }> {
+  const metadata =
+    input.channel.service === "youtube"
+      ? {
+          youtube: {
+            title: (input.youtube?.title || input.text.split("\n")[0] || "Clip").slice(0, 100),
+            categoryId: "10",
+            privacy: input.youtube?.privacy ?? "public",
+            type: "short",
+            madeForKids: false,
+            isAiGenerated: Boolean(input.aiGenerated),
+          },
+        }
+      : undefined;
   const mode = input.mode === "now" ? "shareNow" : input.mode === "at" ? "customScheduled" : "addToQueue";
   const schedulingType = input.channel.defaultToReminders || (input.channel.service === "instagram" && input.channel.type === "profile") ? "notification" : "automatic";
   const d = await gql<{ createPost: { post?: { id: string; dueAt: string | null }; message?: string } }>(
@@ -143,6 +160,7 @@ export async function createVideoPost(input: {
         mode,
         ...(mode === "customScheduled" ? { dueAt: input.dueAt } : {}),
         aiAssisted: Boolean(input.aiGenerated),
+        ...(metadata ? { metadata } : {}),
         assets: [{ video: { id: input.assetId, metadata: { thumbnailOffset: 800 } } }],
         source: "hookfactory",
       },
