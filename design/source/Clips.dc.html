@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<title>Clipuri pe stări</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0A0A0C}
+a{color:#C8FF2E;text-decoration:none}a:hover{color:#E4FF8A}
+</style>
+</helmet>
+<div style="min-height: 1000px; background: #0A0A0C; color: #F2F2F5; font-family: Inter, system-ui, sans-serif; font-size: 14px; display: flex; flex-wrap: wrap">
+<dc-import name="Sidebar" active="clips" hint-size="248px,1000px"></dc-import>
+<div style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 36px 48px">
+<div style="max-width: 1360px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px">
+
+<header style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px">
+<div>
+<div style="font-size: 13px; color: #7C7C88"><a href="Main.dc.html" style="color: #A3A3AE">Midnight Signal</a> / Clipuri</div>
+<h1 style="margin: 8px 0 0; font-family: 'Space Grotesk', sans-serif; font-size: 36px; font-weight: 700; letter-spacing: -0.03em">Clipuri</h1>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 10px">
+<div style="padding: 12px 16px; border-radius: 12px; background: #111115; border: 1px solid #1F1F26; min-width: 120px"><div style="font-size: 12px; color: #8E8E9A">Clipuri</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 20px; margin-top: 4px">8</div></div>
+<div style="padding: 12px 16px; border-radius: 12px; background: #111115; border: 1px solid #1F1F26; min-width: 120px"><div style="font-size: 12px; color: #8E8E9A">Cost total</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 20px; margin-top: 4px">$2.64</div></div>
+<div style="padding: 12px 16px; border-radius: 12px; background: #111115; border: 1px solid #1F1F26; min-width: 120px"><div style="font-size: 12px; color: #8E8E9A">Cost / clip</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 20px; margin-top: 4px; color: #C8FF2E">$0.33</div></div>
+<div style="padding: 12px 16px; border-radius: 12px; background: #111115; border: 1px solid #1F1F26; min-width: 120px"><div style="font-size: 12px; color: #8E8E9A">Timp mediu randare</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 20px; margin-top: 4px">38 s</div></div>
+</div>
+</header>
+
+<div style="overflow-x: auto; padding-bottom: 8px">
+<div style="display: grid; grid-template-columns: repeat(6, minmax(160px, 1fr)); gap: 10px; min-width: 1010px">
+<sc-for list="{{cols}}" as="col" hint-placeholder-count="6">
+<section style="background: #0F0F13; border: 1px solid #1C1C23; border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 10px; min-height: 640px">
+<div style="display: flex; justify-content: space-between; align-items: center; padding: 2px 4px 6px">
+<span style="display: flex; align-items: center; gap: 8px; font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 500; color: {{col.color}}"><span style="width: 8px; height: 8px; border-radius: 50%; background: {{col.color}}"></span>{{col.name}}</span>
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #7C7C88">{{col.count}}</span>
+</div>
+<sc-for list="{{col.cards}}" as="c" hint-placeholder-count="2">
+<article style="background: #15151A; border: 1px solid #24242C; border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 10px">
+<div style="height: 200px; border-radius: 8px; background: {{c.bg}}; position: relative; overflow: hidden; display: flex; align-items: flex-end; padding: 10px; box-sizing: border-box">
+<span style="position: absolute; top: 8px; left: 8px; font-family: 'JetBrains Mono', monospace; font-size: 10px; color: #D6D6DE; background: #0A0A0CB3; padding: 2px 6px; border-radius: 5px">{{c.tpl}}</span>
+<span style="font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 15px; line-height: 1.15; color: #F2F2F5">{{c.overlay}}</span>
+</div>
+<div style="font-size: 13px; font-weight: 500; line-height: 1.3">{{c.title}}</div>
+<div style="display: flex; justify-content: space-between; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #8E8E9A"><span>{{c.meta}}</span><span>{{c.cost}}</span></div>
+</article>
+</sc-for>
+</section>
+</sc-for>
+</div>
+</div>
+
+<div style="font-size: 12px; color: #7C7C88">Fluxul: DRAFT → RENDERING → PENDING_APPROVAL → APPROVED / REJECTED → SCHEDULED. Doar clipurile din template-uri merg prin Buffer.</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const v = '#2B2350', p = '#3A2218', g = '#1E2A12', s = '#1A2230';
+    const card = (tpl, overlay, title, meta, cost, bg) => ({ tpl, overlay, title, meta, cost, bg });
+    const cols = [
+      { name: 'DRAFT', color: '#A3A3AE', cards: [card('MONTAJ', '124 BPM', 'Montaj poze · Hook 3', 'H3 · 16 s', '$0.03', s)] },
+      { name: 'RENDERING', color: '#3DE0FF', cards: [card('KARAOKE', 'semnalul meu…', 'Karaoke · Hook 2', 'ffmpeg 61%', '$0.82', v), card('POV', 'POV: drumul spre casă', 'POV · Hook 2', 'în coadă', '$0.04', p)] },
+      { name: 'PENDING_APPROVAL', color: '#FFB547', cards: [card('KARAOKE', 'ține-mă APROAPE', 'Karaoke · Hook 1', 'trimis 12 min', '$0.82', v), card('POV', 'POV: e 2 noaptea și…', 'POV · Hook 1', 'trimis 12 min', '$0.04', p)] },
+      { name: 'APPROVED', color: '#C8FF2E', cards: [card('MONTAJ', 'doar noi doi', 'Montaj poze · Hook 1', 'Andrei M.', '$0.03', g)] },
+      { name: 'REJECTED', color: '#FF8A8A', cards: [card('POV', 'POV: basul în piept', 'POV · Hook 3', '„text prea lung”', '$0.04', p)] },
+      { name: 'SCHEDULED', color: '#9B8CFF', cards: [card('KARAOKE', 'ține-mă aproape', 'Karaoke · Hook 1 · v2', 'Vin 19:00', '$0.82', v)] }
+    ].map(c => ({ ...c, count: String(c.cards.length) }));
+    return { cols };
+  }
+}
+</script>
+</body>
+</html>

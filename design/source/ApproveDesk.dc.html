@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<title>Aprobări</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0A0A0C}
+a{color:#C8FF2E;text-decoration:none}a:hover{color:#E4FF8A}
+button,textarea{font-family:inherit}
+</style>
+</helmet>
+<div style="min-height: 1000px; background: #0A0A0C; color: #F2F2F5; font-family: Inter, system-ui, sans-serif; font-size: 14px; display: flex; flex-wrap: wrap">
+<dc-import name="Sidebar" active="approve" hint-size="248px,1000px"></dc-import>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 28px 36px 48px; display: flex; flex-direction: column; gap: 24px">
+
+<header style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px">
+<div>
+<div style="font-size: 13px; color: #7C7C88">Midnight Signal · trimise spre aprobare</div>
+<h1 style="margin: 6px 0 0; font-family: 'Space Grotesk', sans-serif; font-size: 36px; font-weight: 700; letter-spacing: -0.03em">Aprobări</h1>
+</div>
+<div style="display: flex; gap: 8px; align-items: center; font-size: 13px; color: #A3A3AE">
+<span style="font-family: 'JetBrains Mono', monospace; padding: 6px 10px; border-radius: 8px; border: 1px solid #4A3A1C; color: #FFB547">{{pendingCount}} în așteptare</span>
+<button type="button" style="height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid #2E2E37; background: #131317; color: #F2F2F5; font-size: 13px">Generează QR pentru jurat</button>
+</div>
+</header>
+
+<div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+
+<section aria-label="Coadă" style="flex: 1 1 260px; max-width: 300px; display: flex; flex-direction: column; gap: 8px">
+<sc-for list="{{queue}}" as="q" hint-placeholder-count="5">
+<button type="button" onClick="{{q.pick}}" style="text-align: left; display: flex; gap: 12px; align-items: center; padding: 10px; border-radius: 12px; background: {{q.bg}}; border: 1px solid {{q.border}}; color: #F2F2F5; cursor: pointer">
+<span style="width: 44px; height: 78px; border-radius: 6px; background: {{q.thumb}}; flex: 0 0 44px"></span>
+<span style="display: flex; flex-direction: column; gap: 4px; min-width: 0">
+<span style="font-size: 14px; font-weight: 500">{{q.title}}</span>
+<span style="font-size: 12px; color: #8E8E9A">{{q.hook}}</span>
+<span style="align-self: flex-start; font-family: 'JetBrains Mono', monospace; font-size: 11px; padding: 2px 7px; border-radius: 999px; background: {{q.stBg}}; color: {{q.stFg}}">{{q.st}}</span>
+</span>
+</button>
+</sc-for>
+</section>
+
+<section aria-label="Preview" style="flex: 0 0 340px; display: flex; flex-direction: column; gap: 12px">
+<div style="position: relative; width: 340px; height: 604px; border-radius: 18px; overflow: hidden; background: {{cur.thumb}}; border: 1px solid #2A2A33">
+<div style="position: absolute; inset: 0; background: radial-gradient(110% 60% at 30% 25%, #ffffff1A 0%, transparent 60%)"></div>
+<div style="position: absolute; top: 12px; left: 12px; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #D6D6DE; background: #0A0A0CB3; padding: 4px 8px; border-radius: 6px">9:16 · 17 s · {{cur.wm}}</div>
+<div style="position: absolute; left: 24px; right: 24px; top: 250px; text-align: center; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 30px; line-height: 1.15; white-space: pre-line">{{cur.overlay}}</div>
+<div style="position: absolute; left: 14px; right: 14px; bottom: 14px; display: flex; align-items: center; gap: 10px">
+<button type="button" aria-label="Redă clipul" style="width: 44px; height: 44px; border-radius: 50%; border: 0; background: #F2F2F5; display: flex; align-items: center; justify-content: center; flex: 0 0 44px">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="#0A0A0C" aria-hidden="true"><path d="M7 4l13 8-13 8z"></path></svg>
+</button>
+<div style="flex: 1; height: 4px; border-radius: 2px; background: #FFFFFF33"><div style="width: 34%; height: 4px; border-radius: 2px; background: #C8FF2E"></div></div>
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #D6D6DE">0:06 / 0:17</span>
+</div>
+</div>
+</section>
+
+<section aria-label="Detalii" style="flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 14px">
+<div style="padding: 20px; border-radius: 16px; background: #111115; border: 1px solid #1F1F26; display: flex; flex-direction: column; gap: 12px">
+<div style="font-size: 11px; font-weight: 600; letter-spacing: 0.08em; color: #C8FF2E">{{cur.kind}}</div>
+<div style="font-family: 'Space Grotesk', sans-serif; font-size: 22px; font-weight: 700; line-height: 1.2">{{cur.title}}</div>
+<div style="font-size: 14px; color: #B4B4BE; line-height: 1.55">{{cur.desc}}</div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+<div style="padding: 10px; border-radius: 10px; background: #16161B"><div style="font-size: 11px; color: #8E8E9A">Hook</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 13px; margin-top: 4px">{{cur.range}}</div></div>
+<div style="padding: 10px; border-radius: 10px; background: #16161B"><div style="font-size: 11px; color: #8E8E9A">Cost</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 13px; margin-top: 4px">{{cur.cost}}</div></div>
+<div style="padding: 10px; border-radius: 10px; background: #16161B"><div style="font-size: 11px; color: #8E8E9A">Platforme</div><div style="font-size: 13px; margin-top: 4px">TikTok, Reels</div></div>
+</div>
+<div style="font-size: 13px; color: #8E8E9A">{{cur.tags}}</div>
+</div>
+
+<div style="padding: 20px; border-radius: 16px; background: #111115; border: 1px solid #1F1F26; display: flex; flex-direction: column; gap: 12px">
+<div style="font-size: 12px; font-weight: 600; letter-spacing: 0.08em; color: #8E8E9A">COMENTARII</div>
+<div style="display: flex; gap: 10px"><span style="width: 28px; height: 28px; border-radius: 50%; background: #3A2218; color: #FFC6A8; font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; flex: 0 0 28px">IR</span><div style="font-size: 13px; line-height: 1.5; color: #D6D6DE"><span style="font-weight: 600">Ioana R.</span> <span style="color: #7C7C88">· manager</span><br>Primul vers intră perfect pe beat. Ok din partea mea.</div></div>
+<label for="cm2" style="position: absolute; left: -9999px">Comentariu</label>
+<textarea id="cm2" rows="2" placeholder="Scrie un comentariu…" style="resize: none; box-sizing: border-box; width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid #26262E; background: #0A0A0C; color: #F2F2F5; font-size: 14px"></textarea>
+</div>
+
+<sc-if value="{{isPending}}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; gap: 10px">
+<button type="button" onClick="{{reject}}" style="flex: 1; height: 52px; border-radius: 12px; border: 1px solid #4A2525; background: #1C1213; color: #FF8A8A; font-size: 15px; font-weight: 600; cursor: pointer">Respinge</button>
+<button type="button" onClick="{{approve}}" style="flex: 1.6; height: 52px; border-radius: 12px; border: 0; background: #C8FF2E; color: #0A0A0C; font-size: 15px; font-weight: 600; cursor: pointer">Aprobă și programează</button>
+</div>
+</sc-if>
+<sc-if value="{{isDone}}" hint-placeholder-val="{{ false }}">
+<div style="padding: 16px; border-radius: 14px; background: {{doneBg}}; border: 1px solid {{doneBorder}}; display: flex; justify-content: space-between; align-items: center; gap: 12px">
+<span style="font-size: 14px; color: {{doneFg}}; font-weight: 500">{{doneText}}</span>
+<button type="button" onClick="{{undo}}" style="height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid #2E2E37; background: #131317; color: #F2F2F5; font-size: 13px; cursor: pointer">Anulează</button>
+</div>
+</sc-if>
+<div style="font-size: 12px; color: #7C7C88">Decizia intră în <a href="Journal.dc.html">jurnalul de aprobări</a>, cu ora, persoana și link-ul folosit.</div>
+</section>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { sel: 0, st: { 3: 'approved', 4: 'rejected' } }; }
+  renderVals() {
+    const { sel, st } = this.state;
+    const items = [
+      { title: 'Karaoke · Hook 1', hook: 'refren · 0:52–1:09', range: '0:52–1:09', kind: 'KARAOKE', thumb: '#2B2350', wm: '#R-0417', overlay: 'Ține-mă aproape\npână se aprind luminile', desc: 'Versuri cuvânt cu cuvânt peste fundal Veo abstract. Cuvântul cântat se aprinde în lime.', cost: '$0.82', tags: '#lyrics #nouamuzica #fyp' },
+      { title: 'POV · Hook 1', hook: 'refren · 0:52–1:09', range: '0:52–1:09', kind: 'POV', thumb: '#3A2218', wm: '#R-0418', overlay: 'POV: e 2 noaptea\nși piesa asta\nnu-ți iese din cap', desc: 'Text mare pe hook, poză din kitul artistului, zoom lent pe beat.', cost: '$0.04', tags: '#pov #muzicaromaneasca' },
+      { title: 'Karaoke · Hook 2', hook: 'pre-refren · 1:56–2:12', range: '1:56–2:12', kind: 'KARAOKE', thumb: '#1A2230', wm: '#R-0420', overlay: 'Semnalul meu\nte strigă prin oraș', desc: 'Aceeași formulă karaoke, pe pre-refren, pentru o variantă A/B.', cost: '$0.82', tags: '#lyrics #newmusic' },
+      { title: 'Montaj · Hook 1', hook: 'refren · 0:52–1:09', range: '0:52–1:09', kind: 'MONTAJ', thumb: '#1E2A12', wm: '#R-0415', overlay: '124 BPM', desc: '12 poze tăiate pe fiecare beat detectat de librosa.', cost: '$0.03', tags: '#behindthescenes' },
+      { title: 'POV · Hook 3', hook: 'drop · 2:33–2:49', range: '2:33–2:49', kind: 'POV', thumb: '#3A2218', wm: '#R-0416', overlay: 'POV: basul în piept', desc: 'Respins: textul era prea lung pentru 16 s.', cost: '$0.04', tags: '#pov' }
+    ];
+    const label = { pending: 'PENDING', approved: 'APPROVED', rejected: 'REJECTED' };
+    const colors = { pending: ['#2A2414', '#FFB547'], approved: ['#1E2A12', '#C8FF2E'], rejected: ['#2A1A1A', '#FF8A8A'] };
+    const queue = items.map((it, k) => {
+      const s = st[k] || 'pending';
+      return { ...it, st: label[s], stBg: colors[s][0], stFg: colors[s][1], bg: k === sel ? '#17171D' : '#111115', border: k === sel ? '#C8FF2E' : '#1F1F26', pick: () => this.setState({ sel: k }) };
+    });
+    const cs = st[sel] || 'pending';
+    const set = (v) => this.setState({ st: { ...st, [sel]: v } });
+    return {
+      queue, cur: items[sel],
+      pendingCount: String(items.filter((_, k) => !st[k]).length),
+      isPending: cs === 'pending', isDone: cs !== 'pending',
+      doneBg: cs === 'approved' ? '#151A0A' : '#1C1213', doneBorder: cs === 'approved' ? '#4C6114' : '#4A2525', doneFg: cs === 'approved' ? '#C8FF2E' : '#FF8A8A',
+      doneText: cs === 'approved' ? 'Aprobat · intră în coada Buffer, vineri 19:00' : 'Respins · revine în DRAFT cu comentariul',
+      approve: () => set('approved'), reject: () => set('rejected'),
+      undo: () => { const n = { ...st }; delete n[sel]; this.setState({ st: n }); }
+    };
+  }
+}
+</script>
+</body>
+</html>

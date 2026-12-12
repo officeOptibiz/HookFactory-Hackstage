@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<title>Piese</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0A0A0C}
+a{color:#C8FF2E;text-decoration:none}a:hover{color:#E4FF8A}
+button{font-family:inherit}
+.t{border-collapse:separate;border-spacing:0;overflow:clip}
+.t th,.t td{border-bottom:1px solid #1F1F26;padding:14px 16px;text-align:left;vertical-align:middle}
+.t tbody tr:last-child th,.t tbody tr:last-child td{border-bottom:0}
+</style>
+</helmet>
+<div style="min-height: 1000px; background: #0A0A0C; color: #F2F2F5; font-family: Inter, system-ui, sans-serif; font-size: 14px; display: flex; flex-wrap: wrap">
+<dc-import name="Sidebar" active="library" hint-size="248px,1000px"></dc-import>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 28px 36px 48px; display: flex; flex-direction: column; gap: 24px">
+
+<header style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px">
+<div>
+<div style="font-size: 13px; color: #7C7C88">OptiBiz Label</div>
+<h1 style="margin: 6px 0 0; font-family: 'Space Grotesk', sans-serif; font-size: 36px; font-weight: 700; letter-spacing: -0.03em">Piese</h1>
+</div>
+<div style="display: flex; gap: 10px; align-items: center">
+<label for="q" style="position: absolute; left: -9999px">Caută piese</label>
+<input id="q" type="search" placeholder="Caută o piesă sau un artist" style="height: 44px; width: 280px; box-sizing: border-box; padding: 0 14px; border-radius: 10px; border: 1px solid #26262E; background: #111115; color: #F2F2F5; font-size: 14px; font-family: inherit">
+<button type="button" style="height: 44px; padding: 0 18px; border-radius: 10px; border: 0; background: #C8FF2E; color: #0A0A0C; font-size: 14px; font-weight: 600">+ Piesă nouă</button>
+</div>
+</header>
+
+<section style="display: flex; flex-wrap: wrap; gap: 14px">
+<div style="flex: 1.3 1 420px; min-height: 230px; box-sizing: border-box; border: 1.5px dashed #34343E; border-radius: 16px; background: #0F0F13; padding: 28px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 10px; text-align: center">
+<svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#C8FF2E" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"></path></svg>
+<div style="font-family: 'Space Grotesk', sans-serif; font-size: 19px; font-weight: 600">Trage piesa aici</div>
+<div style="font-size: 13px; color: #8E8E9A">wav, aiff sau mp3 · până la 200 MB · rămâne în stocare privată</div>
+<div style="display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 6px; font-size: 12px">
+<span style="padding: 5px 10px; border-radius: 999px; background: #16161B; color: #C9C9D2; border: 1px solid #26262E">+ versuri (.txt / .lrc)</span>
+<span style="padding: 5px 10px; border-radius: 999px; background: #16161B; color: #C9C9D2; border: 1px solid #26262E">+ materiale artist (poze, clipuri)</span>
+</div>
+</div>
+<div style="flex: 1 1 320px; box-sizing: border-box; border-radius: 16px; background: #111115; border: 1px solid #1F1F26; padding: 22px; display: flex; flex-direction: column; gap: 14px">
+<div style="font-size: 12px; font-weight: 600; letter-spacing: 0.08em; color: #8E8E9A">SETĂRI PENTRU PIESĂ NOUĂ</div>
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 12px"><span>Watermark per destinatar</span><span style="width: 40px; height: 22px; border-radius: 11px; background: #C8FF2E; position: relative"><span style="position: absolute; right: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: #0A0A0C"></span></span></div>
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 12px"><span>Aprobare obligatorie</span><span style="width: 40px; height: 22px; border-radius: 11px; background: #C8FF2E; position: relative"><span style="position: absolute; right: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: #0A0A0C"></span></span></div>
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 12px"><span>Link-urile expiră după</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; padding: 5px 10px; border-radius: 8px; background: #16161B; border: 1px solid #26262E">24 h</span></div>
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 12px"><span>Fundaluri Veo</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #A3A3AE">max $5 / piesă</span></div>
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px">
+<h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 20px; font-weight: 600">Toate piesele</h2>
+<div style="display: flex; gap: 6px; font-size: 13px">
+<span style="padding: 6px 12px; border-radius: 999px; background: #1B1B21; color: #F2F2F5">Toate · 4</span>
+<span style="padding: 6px 12px; border-radius: 999px; color: #A3A3AE; border: 1px solid #26262E">Nelansate · 3</span>
+<span style="padding: 6px 12px; border-radius: 999px; color: #A3A3AE; border: 1px solid #26262E">Lansate · 1</span>
+</div>
+</div>
+<div style="overflow-x: auto; border: 1px solid #1F1F26; border-radius: 14px; background: #0F0F13">
+<table class="t" style="width: 100%; min-width: 900px; font-size: 14px">
+<thead>
+<tr style="font-size: 12px; color: #8E8E9A">
+<th scope="col" style="width: 30%; font-weight: 500">Piesă</th>
+<th scope="col" style="width: 13%; font-weight: 500">Stare</th>
+<th scope="col" style="width: 13%; font-weight: 500">Pipeline</th>
+<th scope="col" style="width: 10%; font-weight: 500">Clipuri</th>
+<th scope="col" style="width: 12%; font-weight: 500">Aprobate</th>
+<th scope="col" style="width: 12%; font-weight: 500">Cost</th>
+<th scope="col" style="width: 10%; font-weight: 500">Activitate</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row" style="font-weight: 500"><a href="Main.dc.html" style="display: flex; align-items: center; gap: 12px; color: #F2F2F5"><span style="width: 40px; height: 40px; border-radius: 8px; background: #2B2350; flex: 0 0 40px"></span><span style="display: flex; flex-direction: column"><span>Midnight Signal</span><span style="font-size: 12px; color: #8E8E9A; font-weight: 400">3:12 · 124 BPM</span></span></a></th>
+<td><span style="font-size: 12px; padding: 3px 9px; border-radius: 999px; background: #2A1A1A; color: #FF8A8A">Nelansat</span></td>
+<td><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #FFB547">randare 2/9</span></td>
+<td style="font-family: 'JetBrains Mono', monospace">8</td>
+<td style="font-family: 'JetBrains Mono', monospace">2</td>
+<td style="font-family: 'JetBrains Mono', monospace">$2.64</td>
+<td style="color: #8E8E9A">acum 4 min</td>
+</tr>
+<tr>
+<th scope="row" style="font-weight: 500"><span style="display: flex; align-items: center; gap: 12px"><span style="width: 40px; height: 40px; border-radius: 8px; background: #3A2218; flex: 0 0 40px"></span><span style="display: flex; flex-direction: column"><span>Strada Lunii</span><span style="font-size: 12px; color: #8E8E9A; font-weight: 400">2:48 · 98 BPM</span></span></span></th>
+<td><span style="font-size: 12px; padding: 3px 9px; border-radius: 999px; background: #2A1A1A; color: #FF8A8A">Nelansat</span></td>
+<td><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #C8FF2E">gata</span></td>
+<td style="font-family: 'JetBrains Mono', monospace">9</td>
+<td style="font-family: 'JetBrains Mono', monospace">6</td>
+<td style="font-family: 'JetBrains Mono', monospace">$3.10</td>
+<td style="color: #8E8E9A">ieri</td>
+</tr>
+<tr>
+<th scope="row" style="font-weight: 500"><span style="display: flex; align-items: center; gap: 12px"><span style="width: 40px; height: 40px; border-radius: 8px; background: #1A2230; flex: 0 0 40px"></span><span style="display: flex; flex-direction: column"><span>Neon Bloc</span><span style="font-size: 12px; color: #8E8E9A; font-weight: 400">3:31 · 128 BPM</span></span></span></th>
+<td><span style="font-size: 12px; padding: 3px 9px; border-radius: 999px; background: #2A1A1A; color: #FF8A8A">Nelansat</span></td>
+<td><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #3DE0FF">Demucs…</span></td>
+<td style="font-family: 'JetBrains Mono', monospace">—</td>
+<td style="font-family: 'JetBrains Mono', monospace">—</td>
+<td style="font-family: 'JetBrains Mono', monospace">$0.00</td>
+<td style="color: #8E8E9A">acum 1 min</td>
+</tr>
+<tr>
+<th scope="row" style="font-weight: 500"><span style="display: flex; align-items: center; gap: 12px"><span style="width: 40px; height: 40px; border-radius: 8px; background: #1E2A12; flex: 0 0 40px"></span><span style="display: flex; flex-direction: column"><span>Ultima Vară</span><span style="font-size: 12px; color: #8E8E9A; font-weight: 400">3:05 · 110 BPM</span></span></span></th>
+<td><span style="font-size: 12px; padding: 3px 9px; border-radius: 999px; background: #1E2A12; color: #C8FF2E">Lansat</span></td>
+<td><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #C8FF2E">gata</span></td>
+<td style="font-family: 'JetBrains Mono', monospace">12</td>
+<td style="font-family: 'JetBrains Mono', monospace">10</td>
+<td style="font-family: 'JetBrains Mono', monospace">$1.92</td>
+<td style="color: #8E8E9A">5 dec</td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

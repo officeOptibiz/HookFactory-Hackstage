@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<title>Workspace piesă</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0A0A0C}
+a{color:#C8FF2E;text-decoration:none}a:hover{color:#E4FF8A}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="min-height: 1240px; background: #0A0A0C; color: #F2F2F5; font-family: Inter, system-ui, sans-serif; font-size: 14px; display: flex; flex-wrap: wrap">
+
+<dc-import name="Sidebar" active="library" hint-size="248px,1240px"></dc-import>
+
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 28px 36px 48px; display: flex; flex-direction: column; gap: 24px; max-width: 1200px">
+
+<header style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px">
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="font-size: 13px; color: #7C7C88">Piese / Lansare Q1</div>
+<h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 40px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.05">Midnight Signal</h1>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; font-weight: 500">
+<span style="padding: 4px 10px; border-radius: 999px; background: #2A1A1A; color: #FF8A8A; border: 1px solid #4A2525">● NELANSAT</span>
+<span style="padding: 4px 10px; border-radius: 999px; background: #16161B; color: #C9C9D2; border: 1px solid #26262E">Stocare privată · R2</span>
+<span style="padding: 4px 10px; border-radius: 999px; background: #16161B; color: #C9C9D2; border: 1px solid #26262E; font-family: 'JetBrains Mono', monospace">link semnat expiră în 23:41</span>
+<span style="padding: 4px 10px; border-radius: 999px; background: #16161B; color: #C9C9D2; border: 1px solid #26262E">3:12 · 124 BPM</span>
+</div>
+</div>
+<div style="display: flex; gap: 10px">
+<button type="button" style="height: 44px; padding: 0 18px; border-radius: 10px; border: 1px solid #2E2E37; background: #131317; color: #F2F2F5; font-size: 14px; font-weight: 500">Trimite spre aprobare</button>
+<button type="button" style="height: 44px; padding: 0 18px; border-radius: 10px; border: 0; background: {{accent}}; color: #0A0A0C; font-size: 14px; font-weight: 600">Randează 9 clipuri</button>
+</div>
+</header>
+
+<section aria-label="Pipeline" style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px">
+<sc-for list="{{steps}}" as="s" hint-placeholder-count="6">
+<div style="padding: 12px 14px; border-radius: 10px; background: #111115; border: 1px solid #1F1F26; display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500"><span style="width: 8px; height: 8px; border-radius: 50%; background: {{s.dot}}"></span>{{s.name}}</div>
+<div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #8E8E9A">{{s.meta}}</div>
+</div>
+</sc-for>
+</section>
+
+<section style="background: #111115; border: 1px solid #1F1F26; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px">
+<div>
+<h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 20px; font-weight: 600">Hook-uri găsite din semnal</h2>
+<div style="font-size: 13px; color: #8E8E9A; margin-top: 4px">Demucs izolează vocea · Whisper dă versurile pe cuvânt · librosa propune · LLM-ul ordonează</div>
+</div>
+<div style="display: flex; gap: 14px; font-size: 12px; color: #A3A3AE">
+<span style="display: flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 2px; background: {{accent}}"></span>hook selectat</span>
+<span style="display: flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 2px; background: #9B8CFF"></span>candidați</span>
+</div>
+</div>
+
+<div style="position: relative; height: 150px; display: flex; align-items: center; gap: 2px; padding: 0 2px">
+<sc-for list="{{bars}}" as="b" hint-placeholder-count="140">
+<div style="flex: 1 1 0; border-radius: 2px; height: {{b.h}}; background: {{b.c}}"></div>
+</sc-for>
+</div>
+<div style="display: flex; justify-content: space-between; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #7C7C88; margin-top: -10px">
+<span>0:00</span><span>0:48</span><span>1:36</span><span>2:24</span><span>3:12</span>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px">
+<sc-for list="{{hooks}}" as="h" hint-placeholder-count="3">
+<button type="button" onClick="{{h.pick}}" style="text-align: left; padding: 16px; border-radius: 12px; background: {{h.bg}}; border: 1px solid {{h.border}}; color: #F2F2F5; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; justify-content: space-between; width: 100%; align-items: center">
+<span style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 15px">{{h.label}}</span>
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; color: {{h.scoreColor}}">{{h.score}}</span>
+</div>
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #A3A3AE">{{h.range}}</span>
+<span style="font-size: 13px; color: #C9C9D2; line-height: 1.45">„{{h.lyric}}”</span>
+</button>
+</sc-for>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 20px; padding-top: 4px">
+<div style="flex: 1 1 320px; display: flex; flex-direction: column; gap: 10px">
+<div style="font-size: 12px; font-weight: 600; letter-spacing: 0.08em; color: #8E8E9A">DE CE ACEST HOOK</div>
+<div style="font-size: 14px; line-height: 1.6; color: #D6D6DE">{{why}}</div>
+</div>
+<div style="flex: 1 1 320px; display: flex; flex-direction: column; gap: 10px">
+<div style="font-size: 12px; font-weight: 600; letter-spacing: 0.08em; color: #8E8E9A">SEMNALE</div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+<div style="padding: 12px; border-radius: 10px; background: #16161B"><div style="font-family: 'JetBrains Mono', monospace; font-size: 18px; color: {{accent}}">+38%</div><div style="font-size: 12px; color: #A3A3AE; margin-top: 4px">energie vocală</div></div>
+<div style="padding: 12px; border-radius: 10px; background: #16161B"><div style="font-family: 'JetBrains Mono', monospace; font-size: 18px; color: {{accent}}">4×</div><div style="font-size: 12px; color: #A3A3AE; margin-top: 4px">repetiție refren</div></div>
+<div style="padding: 12px; border-radius: 10px; background: #16161B"><div style="font-family: 'JetBrains Mono', monospace; font-size: 18px; color: {{accent}}">17 s</div><div style="font-size: 12px; color: #A3A3AE; margin-top: 4px">tăiat pe beat</div></div>
+</div>
+</div>
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; justify-content: space-between; align-items: baseline">
+<h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 20px; font-weight: 600">Concepte pentru {{selLabel}}</h2>
+<span style="font-size: 13px; color: #8E8E9A">JSON validat · 3 template-uri ffmpeg</span>
+</div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px">
+<sc-for list="{{concepts}}" as="c" hint-placeholder-count="3">
+<article style="background: #111115; border: 1px solid #1F1F26; border-radius: 16px; padding: 16px; display: flex; gap: 16px">
+<div style="flex: 0 0 96px; height: 170px; border-radius: 10px; background: #1B1B21; border: 1px solid #2A2A33; position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; padding: 8px; box-sizing: border-box">
+<div style="position: absolute; top: 8px; left: 8px; font-family: 'JetBrains Mono', monospace; font-size: 10px; color: #8E8E9A">9:16</div>
+<div style="font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 11px; line-height: 1.2; color: {{c.tint}}">{{c.overlay}}</div>
+</div>
+<div style="flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 8px">
+<div style="font-size: 11px; font-weight: 600; letter-spacing: 0.08em; color: {{c.tint}}">{{c.kind}}</div>
+<div style="font-family: 'Space Grotesk', sans-serif; font-size: 16px; font-weight: 600; line-height: 1.25">{{c.title}}</div>
+<div style="font-size: 13px; color: #A3A3AE; line-height: 1.45">{{c.desc}}</div>
+<div style="font-size: 12px; color: #8E8E9A">{{c.tags}}</div>
+<div style="margin-top: auto; display: flex; justify-content: space-between; align-items: center">
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #C9C9D2">{{c.cost}}</span>
+<button type="button" style="height: 36px; padding: 0 14px; border-radius: 8px; border: 1px solid #2E2E37; background: #16161B; color: #F2F2F5; font-size: 13px">Randează</button>
+</div>
+</div>
+</article>
+</sc-for>
+</div>
+</section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#C8FF2E","options":["#C8FF2E","#9B8CFF","#FF6A3D","#3DE0FF"]},"$preview":{"width":1440,"height":1240}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { sel: 0 }; }
+  renderVals() {
+    const accent = this.props.accent ?? '#C8FF2E';
+    const sel = this.state.sel;
+    const ranges = [[38, 52], [84, 96], [112, 124]];
+    const bars = [];
+    for (let i = 0; i < 140; i++) {
+      const v = 0.25 + 0.45 * Math.abs(Math.sin(i * 0.37) * Math.cos(i * 0.11)) + 0.3 * Math.abs(Math.sin(i * 1.7));
+      let c = '#2C2C36';
+      ranges.forEach((r, k) => { if (i >= r[0] && i < r[1]) c = k === sel ? accent : '#9B8CFF'; });
+      const boost = ranges.some(r => i >= r[0] && i < r[1]) ? 1.15 : 1;
+      bars.push({ h: Math.min(100, Math.round(v * 92 * boost)) + '%', c });
+    }
+    const data = [
+      { label: 'Hook 1 · refren', range: '0:52 – 1:09', score: '0.91', lyric: 'Ține-mă aproape până se aprind luminile' },
+      { label: 'Hook 2 · pre-refren', range: '1:56 – 2:12', score: '0.78', lyric: 'Semnalul meu te strigă prin oraș' },
+      { label: 'Hook 3 · drop', range: '2:33 – 2:49', score: '0.66', lyric: 'Doar noi doi și basul în piept' }
+    ];
+    const hooks = data.map((h, k) => ({ ...h,
+      bg: k === sel ? '#171A0E' : '#15151A',
+      border: k === sel ? accent : '#26262E',
+      scoreColor: k === sel ? accent : '#B4AAFF',
+      pick: () => this.setState({ sel: k }) }));
+    const whys = [
+      'Refrenul apare de 4 ori, iar vocea izolată urcă cu 38% în energie față de strofă. Începe pe downbeat și se închide curat după 17 s, deci clipul face loop fără tăietură vizibilă.',
+      'Pre-refrenul construiește tensiune: densitate mare de onset-uri și o frază ușor de citit pe ecran. Bun pentru format POV cu text mare.',
+      'Drop-ul are cea mai mare energie instrumentală, dar vocea e puțină. Potrivit pentru montaj de poze tăiat pe beat.'
+    ];
+    const concepts = [
+      { kind: 'KARAOKE', title: 'Versuri pe fundal, cuvânt cu cuvânt', desc: 'Subtitrări la nivel de cuvânt peste fundal Veo abstract. Cuvântul cântat se aprinde.', tags: '#lyrics #nouamuzica #fyp', cost: '≈ $0.82 / clip', overlay: 'ține-mă APROAPE', tint: accent },
+      { kind: 'POV', title: 'POV: piesa care îți rămâne în cap', desc: 'Text mare pe hook, poză de artist din materiale, zoom lent pe beat.', tags: '#pov #muzicaromaneasca', cost: '≈ $0.04 / clip', overlay: 'POV: e 2 noaptea și…', tint: '#9B8CFF' },
+      { kind: 'MONTAJ', title: 'Montaj de poze tăiat pe beat', desc: '12 poze din kitul artistului, tăieturi pe fiecare beat de la librosa.', tags: '#behindthescenes #newmusic', cost: '≈ $0.03 / clip', overlay: '124 BPM', tint: '#FF8A5C' }
+    ];
+    const steps = [
+      { name: 'Încărcare', meta: 'wav · 34 MB', dot: accent },
+      { name: 'Demucs', meta: 'MPS · 48 s', dot: accent },
+      { name: 'Whisper', meta: 'cuvinte · 21 s', dot: accent },
+      { name: 'librosa', meta: '3 candidați', dot: accent },
+      { name: 'LLM', meta: '9 concepte', dot: accent },
+      { name: 'Randare', meta: '2 / 9 clipuri', dot: '#FFB547' }
+    ];
+    return { accent, bars, hooks, why: whys[sel], selLabel: data[sel].label, concepts, steps };
+  }
+}
+</script>
+</body>
+</html>

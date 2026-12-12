@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<title>Hook Factory — prezentare și login</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0A0A0C}
+a{color:#C8FF2E;text-decoration:none}a:hover{color:#E4FF8A}
+button,input{font-family:inherit}
+@keyframes hfPulse{0%,100%{transform:scaleY(.55)}50%{transform:scaleY(1)}}
+@keyframes hfUp{from{opacity:0;translate:0 24px}to{opacity:1;translate:0 0}}
+@keyframes hfFloat{0%,100%{translate:0 0}50%{translate:0 -12px}}
+@keyframes hfMarquee{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@keyframes hfBlink{0%,100%{opacity:1}50%{opacity:.3}}
+.hf-up{animation:hfUp .9s cubic-bezier(.2,.7,.2,1) both}
+.hf-bar{animation:hfPulse 1.6s ease-in-out infinite;transform-origin:bottom}
+.hf-float{animation:hfFloat 6s ease-in-out infinite}
+.hf-btn{transition:transform .2s,box-shadow .2s}.hf-btn:hover{transform:translateY(-2px);box-shadow:0 10px 30px -10px #C8FF2E99}
+@media (prefers-reduced-motion:reduce){.hf-bar,.hf-float,.hf-up,.hf-mq{animation:none!important}}
+</style>
+</helmet>
+<div onMouseMove="{{move}}" style="position: relative; overflow: hidden; min-height: 2240px; background: #0A0A0C; color: #F2F2F5; font-family: Inter, system-ui, sans-serif; font-size: 15px">
+
+<div aria-hidden="true" style="position: absolute; left: {{gx}}; top: {{gy}}; width: 720px; height: 720px; margin: -360px 0 0 -360px; border-radius: 50%; background: radial-gradient(circle, #C8FF2E26 0%, #9B8CFF14 35%, transparent 68%); pointer-events: none; transition: left .25s ease-out, top .25s ease-out"></div>
+<div aria-hidden="true" style="position: absolute; inset: 0; background-image: linear-gradient(#ffffff08 1px, transparent 1px), linear-gradient(90deg, #ffffff08 1px, transparent 1px); background-size: 64px 64px; pointer-events: none"></div>
+
+<div style="position: relative; max-width: 1280px; margin: 0 auto; padding: 0 32px">
+
+<nav aria-label="Navigare" style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding: 24px 0">
+<div style="display: flex; align-items: center; gap: 10px">
+<div style="width: 32px; height: 32px; border-radius: 8px; background: {{accent}}; display: flex; align-items: center; justify-content: center">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0A0A0C" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M3 12h2M7 7v10M11 4v16M15 8v8M19 11v2"></path></svg>
+</div>
+<span style="font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 18px; letter-spacing: -0.02em">Hook Factory</span>
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 28px; font-size: 14px">
+<a href="#cum" style="color: #C9C9D2">Cum funcționează</a>
+<a href="#securitate" style="color: #C9C9D2">Securitate</a>
+<a href="#pilot" style="color: #C9C9D2">Pilot pentru labeluri</a>
+<a href="#login" class="hf-btn" style="height: 40px; padding: 0 16px; border-radius: 10px; border: 1px solid #34343E; color: #F2F2F5; display: flex; align-items: center">Intră în cont</a>
+</div>
+</nav>
+
+<section style="display: flex; flex-wrap: wrap; align-items: center; gap: 48px; padding: 56px 0 40px; min-height: 620px">
+<div style="flex: 1.3 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 24px">
+<div class="hf-up" style="align-self: flex-start; display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; border: 1px solid #2E2E37; background: #111115; font-size: 13px; color: #C9C9D2">
+<span style="width: 8px; height: 8px; border-radius: 50%; background: {{accent}}; animation: hfBlink 1.4s infinite"></span>Content automat pentru artiști · HACKSTAGE 2026</div>
+<h1 class="hf-up" style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: clamp(44px, 6.4vw, 84px); line-height: 0.98; letter-spacing: -0.045em; font-weight: 700; animation-delay: .08s">Urci piesa.<br>Noi găsim <span style="color: {{accent}}">hook-ul</span>.<br>Nimic nu scapă.</h1>
+<p class="hf-up" style="margin: 0; max-width: 560px; font-size: 18px; line-height: 1.55; color: #B4B4BE; animation-delay: .16s">Hook Factory ascultă semnalul audio și versurile, propune concepte și randează clipuri 9:16 din materialele artistului. Labelul aprobă de pe telefon, iar fiecare preview poartă un watermark care arată de unde a scăpat.</p>
+<div class="hf-up" style="display: flex; flex-wrap: wrap; gap: 12px; animation-delay: .24s">
+<a href="#login" class="hf-btn" style="height: 52px; padding: 0 24px; border-radius: 12px; background: {{accent}}; color: #0A0A0C; font-weight: 600; display: flex; align-items: center; gap: 10px">Începe cu o piesă
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></a>
+<a href="#cum" class="hf-btn" style="height: 52px; padding: 0 24px; border-radius: 12px; border: 1px solid #34343E; color: #F2F2F5; display: flex; align-items: center">Vezi demo-ul de 60 s</a>
+</div>
+</div>
+
+<div id="login" style="flex: 1 1 380px; position: relative; min-height: 520px; display: flex; align-items: center; justify-content: center">
+<div class="hf-float" aria-hidden="true" style="position: absolute; left: 0; top: 10px; width: 120px; height: 214px; border-radius: 14px; background: #2B2350; border: 1px solid #3B3270; transform: translate({{p1x}}, {{p1y}}) rotate(-8deg); transition: transform .3s ease-out; display: flex; align-items: flex-end; padding: 10px; box-sizing: border-box; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 13px">ține-mă <span style="color: {{accent}}"> aproape</span></div>
+<div class="hf-float" aria-hidden="true" style="position: absolute; right: -10px; bottom: 0; width: 110px; height: 196px; border-radius: 14px; background: #3A2218; border: 1px solid #5A3424; transform: translate({{p2x}}, {{p2y}}) rotate(7deg); transition: transform .3s ease-out; animation-delay: -3s; display: flex; align-items: flex-end; padding: 10px; box-sizing: border-box; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 12px">POV: e 2 noaptea și…</div>
+<div class="hf-float" aria-hidden="true" style="position: absolute; right: 10px; top: -10px; padding: 8px 12px; border-radius: 10px; background: #111115; border: 1px solid #2E2E37; font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #C9C9D2; transform: translate({{p3x}}, {{p3y}}); transition: transform .3s ease-out; animation-delay: -1.5s">hook 0:52–1:09 · <span style="color: {{accent}}">0.91</span></div>
+
+<div class="hf-up" style="position: relative; width: 100%; max-width: 380px; box-sizing: border-box; padding: 28px; border-radius: 20px; background: #111115EE; border: 1px solid #2A2A33; box-shadow: 0 30px 80px -30px #000; display: flex; flex-direction: column; gap: 16px; transform: perspective(900px) rotateX({{tiltX}}) rotateY({{tiltY}}); transition: transform .3s ease-out; animation-delay: .3s">
+<sc-if value="{{notSent}}" hint-placeholder-val="{{ true }}">
+<div>
+<h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 24px; font-weight: 700; letter-spacing: -0.02em">Intră în Hook Factory</h2>
+<div style="font-size: 14px; color: #A3A3AE; margin-top: 6px">Fără parolă. Primești un link care expiră în 15 minute.</div>
+</div>
+<label for="em" style="font-size: 13px; color: #C9C9D2; margin-bottom: -8px">Email de lucru</label>
+<input id="em" type="email" placeholder="nume@label.ro" style="height: 48px; box-sizing: border-box; padding: 0 14px; border-radius: 10px; border: 1px solid #2E2E37; background: #0A0A0C; color: #F2F2F5; font-size: 15px">
+<button type="button" onClick="{{send}}" class="hf-btn" style="height: 48px; border-radius: 10px; border: 0; background: {{accent}}; color: #0A0A0C; font-size: 15px; font-weight: 600; cursor: pointer">Trimite magic link</button>
+<div style="display: flex; align-items: center; gap: 12px; font-size: 12px; color: #7C7C88"><span style="flex: 1; height: 1px; background: #26262E"></span>sau<span style="flex: 1; height: 1px; background: #26262E"></span></div>
+<button type="button" style="height: 48px; border-radius: 10px; border: 1px solid #2E2E37; background: #16161B; color: #F2F2F5; font-size: 15px; cursor: pointer">Continuă cu SSO-ul labelului</button>
+<div style="font-size: 12px; color: #8E8E9A; line-height: 1.5">Acces doar pe invitație. Piesele nelansate stau în stocare privată, cu jurnal complet de acces.</div>
+</sc-if>
+<sc-if value="{{sent}}" hint-placeholder-val="{{ false }}">
+<div style="width: 48px; height: 48px; border-radius: 12px; background: #1E2A12; display: flex; align-items: center; justify-content: center">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="{{accent}}" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="M3 7l9 6 9-6"></path></svg>
+</div>
+<h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 24px; font-weight: 700">Verifică-ți emailul</h2>
+<div style="font-size: 14px; color: #B4B4BE; line-height: 1.55">Ți-am trimis un link de conectare. Expiră în <span style="font-family: 'JetBrains Mono', monospace; color: {{accent}}">14:59</span> și merge o singură dată.</div>
+<a href="Main.dc.html" class="hf-btn" style="height: 48px; border-radius: 10px; background: {{accent}}; color: #0A0A0C; font-weight: 600; display: flex; align-items: center; justify-content: center">Deschide aplicația (demo)</a>
+<button type="button" onClick="{{reset}}" style="height: 44px; border-radius: 10px; border: 1px solid #2E2E37; background: transparent; color: #C9C9D2; font-size: 14px; cursor: pointer">Folosește alt email</button>
+</sc-if>
+</div>
+</div>
+</section>
+
+<div aria-hidden="true" style="height: 140px; display: flex; align-items: flex-end; gap: 4px; margin-bottom: 32px">
+<sc-for list="{{bars}}" as="b" hint-placeholder-count="72">
+<div style="flex: 1 1 0; height: {{b.h}}; transition: height .18s ease-out">
+<div class="hf-bar" style="height: 100%; border-radius: 3px; background: {{b.c}}; animation-delay: {{b.d}}"></div>
+</div>
+</sc-for>
+</div>
+</div>
+
+<div aria-hidden="true" style="border-top: 1px solid #1F1F26; border-bottom: 1px solid #1F1F26; background: #0D0D10; overflow: hidden; padding: 18px 0">
+<div class="hf-mq" style="display: flex; width: max-content; animation: hfMarquee 28s linear infinite">
+<sc-for list="{{mq}}" as="m" hint-placeholder-count="16">
+<span style="display: flex; align-items: center; gap: 14px; padding: 0 28px; font-family: 'Space Grotesk', sans-serif; font-size: 22px; font-weight: 600; color: #8E8E9A; white-space: nowrap">{{m}}<span style="width: 8px; height: 8px; border-radius: 50%; background: {{accent}}"></span></span>
+</sc-for>
+</div>
+</div>
+
+<div style="position: relative; max-width: 1280px; margin: 0 auto; padding: 88px 32px 64px; display: flex; flex-direction: column; gap: 72px">
+<section id="cum" style="display: flex; flex-direction: column; gap: 28px">
+<h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 44px; font-weight: 700; letter-spacing: -0.03em; max-width: 760px; line-height: 1.05">De la fișier wav la coada Buffer, în patru pași.</h2>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px">
+<sc-for list="{{steps}}" as="s" hint-placeholder-count="4">
+<article style="padding: 24px; border-radius: 16px; background: #111115; border: 1px solid #1F1F26; display: flex; flex-direction: column; gap: 12px; transform: translate({{s.dx}}, {{s.dy}}); transition: transform .4s ease-out">
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; color: {{accent}}">{{s.n}}</span>
+<span style="font-family: 'Space Grotesk', sans-serif; font-size: 20px; font-weight: 600">{{s.t}}</span>
+<span style="font-size: 14px; color: #A3A3AE; line-height: 1.55">{{s.d}}</span>
+</article>
+</sc-for>
+</div>
+</section>
+
+<section id="securitate" style="display: flex; flex-wrap: wrap; gap: 14px">
+<div style="flex: 1.4 1 460px; padding: 32px; border-radius: 20px; background: #111115; border: 1px solid #1F1F26; display: flex; flex-direction: column; gap: 14px">
+<span style="font-size: 12px; font-weight: 600; letter-spacing: 0.1em; color: #FF8A8A">SECURITATE LA NIVEL DE LABEL</span>
+<h3 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 30px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1">Un watermark inaudibil pentru fiecare destinatar.</h3>
+<p style="margin: 0; color: #B4B4BE; line-height: 1.6">Dacă un preview apare pe internet, îl urci înapoi și vezi imediat din ce link a plecat. Link-urile sunt semnate, expiră, iar orice aprobare intră în jurnal.</p>
+</div>
+<div style="flex: 1 1 300px; padding: 32px; border-radius: 20px; background: #111115; border: 1px solid #1F1F26; display: flex; flex-direction: column; gap: 14px">
+<span style="font-size: 12px; font-weight: 600; letter-spacing: 0.1em; color: #B4AAFF">FĂRĂ OAMENI FALȘI</span>
+<h3 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 24px; font-weight: 700; line-height: 1.15">Clipurile pornesc din materialele artistului.</h3>
+<p style="margin: 0; color: #B4B4BE; line-height: 1.6">AI-ul generativ face doar fundaluri. Costul fiecărui clip e vizibil în aplicație.</p>
+</div>
+</section>
+
+<section id="pilot" style="padding: 48px; border-radius: 24px; background: {{accent}}; color: #0A0A0C; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px">
+<div>
+<h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 40px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.05">Pilot pe catalogul vostru.</h2>
+<div style="font-size: 16px; margin-top: 8px; color: #2A3300">Rulează și pe infrastructura labelului. Cloud-ul e doar o opțiune.</div>
+</div>
+<a href="#login" class="hf-btn" style="height: 54px; padding: 0 26px; border-radius: 12px; background: #0A0A0C; color: #F2F2F5; font-weight: 600; display: flex; align-items: center">Cere acces</a>
+</section>
+
+<footer style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; font-size: 13px; color: #7C7C88; border-top: 1px solid #1F1F26; padding-top: 24px">
+<span>Hook Factory · construit de echipa OptiBiz la HACKSTAGE 2026</span>
+<span style="font-family: 'JetBrains Mono', monospace">DRAFT → RENDERING → PENDING_APPROVAL → SCHEDULED</span>
+</footer>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#C8FF2E","options":["#C8FF2E","#9B8CFF","#FF6A3D","#3DE0FF"]},"$preview":{"width":1440,"height":2240}}'>
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    this.state = { x: 900, y: 300, w: 1440, h: 2240, sent: false };
+    this.move = (e) => {
+      const r = e.currentTarget.getBoundingClientRect();
+      this.next = { x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height };
+      if (!this.raf) this.raf = requestAnimationFrame(() => { this.raf = 0; this.setState(this.next); });
+    };
+  }
+  componentWillUnmount() { if (this.raf) cancelAnimationFrame(this.raf); }
+  renderVals() {
+    const accent = this.props.accent ?? '#C8FF2E';
+    const { x, y, w, sent } = this.state;
+    const nx = Math.max(-0.5, Math.min(0.5, x / w - 0.5));
+    const ny = Math.max(-0.5, Math.min(0.5, y / 900 - 0.5));
+    const px = (k) => (nx * k).toFixed(1) + 'px';
+    const py = (k) => (ny * k).toFixed(1) + 'px';
+    const N = 72, inner = Math.min(w, 1280) - 64, left = (w - inner) / 2;
+    const bars = [];
+    for (let i = 0; i < N; i++) {
+      const c = left + (i + 0.5) / N * inner;
+      const near = Math.max(0, 1 - Math.abs(x - c) / 200);
+      const base = 0.22 + 0.5 * Math.abs(Math.sin(i * 0.41) * Math.cos(i * 0.13));
+      bars.push({ h: Math.round(Math.min(1, base + near * 0.6) * 100) + '%', c: near > 0.15 ? accent : (i % 9 === 0 ? '#9B8CFF' : '#2C2C36'), d: (-(i % 12) * 0.13).toFixed(2) + 's' });
+    }
+    const words = ['Demucs', 'Whisper pe cuvânt', 'librosa', 'concepte JSON', 'ffmpeg 9:16', 'AudioSeal', 'magic link', 'Buffer'];
+    const steps = [
+      { n: '01', t: 'Urci piesa', d: 'Plus versuri și poze, opțional. Totul în stocare privată, cu link semnat care expiră.' },
+      { n: '02', t: 'Găsim hook-ul', d: 'Vocea izolată și versurile cu timestamp dau 3 candidați de 15–20 s. LLM-ul îi ordonează și explică alegerea.' },
+      { n: '03', t: 'Randăm clipuri', d: 'Trei template-uri: karaoke, POV, montaj pe beat. Subtitrări la nivel de cuvânt.' },
+      { n: '04', t: 'Aprobi și programezi', d: 'Aprobare de pe telefon, apoi direct în coada Buffer.' }
+    ].map((s, k) => ({ ...s, dx: px((k - 1.5) * 6), dy: py(8 + k * 3) }));
+    return {
+      accent, bars, steps, mq: words.concat(words), move: this.move,
+      gx: x + 'px', gy: y + 'px',
+      p1x: px(-60), p1y: py(-50), p2x: px(50), p2y: py(60), p3x: px(-30), p3y: py(30),
+      tiltX: (ny * -8).toFixed(2) + 'deg', tiltY: (nx * 10).toFixed(2) + 'deg',
+      sent, notSent: !sent,
+      send: () => this.setState({ sent: true }),
+      reset: () => this.setState({ sent: false })
+    };
+  }
+}
+</script>
+</body>
+</html>
