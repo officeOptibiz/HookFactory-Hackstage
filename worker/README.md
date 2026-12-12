@@ -13,7 +13,10 @@ cd worker && python3.11 -m venv venv && source venv/bin/activate && pip install 
 |---|---|---|
 | `TRANSCRIBE_PROVIDER` | `local` (mlx-whisper) / `openai` (whisper-1) / `none` | `local` |
 | `LLM_PROVIDER` | `openai` / `none` | `openai` dacă există `OPENAI_API_KEY` |
-| `LLM_MODEL` | model OpenAI | `gpt-5.4-mini` |
+| `LLM_MODEL` | model OpenAI (hook-uri, concepte) | `gpt-5.4-mini` |
+| `LYRICS_FIX` | `1` / `0` — corectarea versurilor cu LLM | `1` (cu OpenAI) |
+| `LYRICS_MODEL` | model pentru corectarea versurilor | `gpt-5.4` |
+| `TRANSCRIBE_TEXT_MODEL` | a doua transcriere (doar text) | `gpt-4o-transcribe` |
 | `WORKER_TOKEN` | token Bearer pentru API | nesetat = fără auth (doar local) |
 | `VIDEO_ENCODER` | encoder ffmpeg | `h264_videotoolbox` (fallback `libx264`) |
 | `S3_BUCKET`, `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | bucket privat (R2 / S3) | fără `S3_BUCKET` clipurile rămân în `worker/media/` |
@@ -35,6 +38,7 @@ python render.py --audio piesa.mp3 --segments segments.json --concepts concepts.
   - `beat_montage` — cadre din video / poze tăiate la fiecare 2 beat-uri + text mare
   - Fundal: dacă video-ul are aceeași durată ca piesa (videoclipul oficial), se iau exact cadrele de sub hook; altfel se rulează în buclă. Poze → slideshow. Fără asset-uri → fundal închis.
   - Textul e randat cu Pillow (ffmpeg din Homebrew nu are `drawtext` / `libass`).
+- Versuri: whisper-1 dă timpii pe cuvânt, `gpt-4o-transcribe` un al doilea text, iar un LLM corectează vers cu vers (diacritice, cratime, refrene identice), cu versurile oficiale ca sursă principală dacă sunt date (`--lyrics versuri.txt|.lrc`, sau `lyrics` în `/analyze`). Fiecare vers corectat e aliniat doar peste timpii aceluiași vers (`align.py`, `lyrics.py`).
 - Transcrierea se cache-uiește în `worker/tmp/` (nu se plătește din nou pe aceeași piesă).
 
 ## API

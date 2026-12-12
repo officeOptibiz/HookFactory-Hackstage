@@ -91,7 +91,8 @@ def analyze_endpoint(req: AnalyzeRequest):
     path = download(req.audio_url)
     try:
         timings = {"separate": 0}
-        segments = analyzer.analyze(str(path), req.track_id, timings=timings)
+        segments = analyzer.analyze(str(path), req.track_id, timings=timings,
+                                    lyrics=req.lyrics, title=req.title, artist=req.artist)
         analyzer.validate(segments)
         t = time.perf_counter()
         try:

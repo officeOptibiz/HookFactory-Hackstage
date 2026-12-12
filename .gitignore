@@ -36,3 +36,6 @@ pretrained_models/
 .DS_Store
 .idea/
 .vscode/
+
+# materiale artist (video, poze, versuri)
+worker/assets/
