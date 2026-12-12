@@ -9,7 +9,7 @@ type Clip = {
   defaultText: string; defaultTags: string; defaultYtTitle: string; ai?: boolean;
 };
 
-const SERVICE: Record<string, string> = { tiktok: "TikTok", instagram: "Instagram", youtube: "YouTube Shorts", facebook: "Facebook" };
+const SERVICE: Record<string, string> = { tiktok: "TikTok", instagram: "Instagram Reels", youtube: "YouTube Shorts", facebook: "Facebook" };
 const svc = (s: string) => SERVICE[s] ?? s;
 
 /** One approved clip -> Buffer: pick channels and when, then send. Locked while sending. */
@@ -26,6 +26,8 @@ function PublishRow({ clip, channels }: { clip: Clip; channels: Channel[] }) {
   const [phase, setPhase] = useState<"idle" | "busy" | "done">("idle");
   const [err, setErr] = useState<string | null>(null);
   const hasYoutube = usable.some((c) => c.service === "youtube" && picked.includes(c.id));
+  const hasInstagram = usable.some((c) => c.service === "instagram" && picked.includes(c.id));
+  const [igFeed, setIgFeed] = useState(true);
   const locked = phase !== "idle";
 
   async function send() {
@@ -46,6 +48,7 @@ function PublishRow({ clip, channels }: { clip: Clip; channels: Channel[] }) {
           tags: tags.trim() || undefined,
           yt_title: hasYoutube && ytTitle.trim() ? ytTitle.trim() : undefined,
           yt_privacy: hasYoutube ? ytPrivacy : undefined,
+          ig_feed: hasInstagram ? igFeed : undefined,
         }),
       });
       const data = await res.json().catch(() => null);
@@ -116,6 +119,12 @@ function PublishRow({ clip, channels }: { clip: Clip; channels: Channel[] }) {
                   <option value="private">Privat</option>
                 </select>
               </>
+            ) : null}
+            {hasInstagram ? (
+              <label className="row" style={{ gap: 8, fontSize: 13 }}>
+                <input type="checkbox" checked={igFeed} onChange={(e) => setIgFeed(e.target.checked)} disabled={locked} />
+                Instagram: Reel-ul apare și în grila profilului
+              </label>
             ) : null}
           </div>
         </details>

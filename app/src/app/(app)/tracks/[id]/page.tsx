@@ -10,6 +10,7 @@ import { AssetsPanel } from "./AssetsPanel";
 import { RenderButton } from "./RenderButton";
 import { StylePicker } from "./StylePicker";
 import { ImagePicker } from "./ImagePicker";
+import { TrendsPanel } from "./TrendsPanel";
 import { ReleaseToggle } from "./ReleaseToggle";
 import { TrackActions } from "./TrackActions";
 
@@ -87,6 +88,10 @@ export default async function WorkspacePage({ params }: Props) {
       ) : null}
 
       {ws.owned ? <AssetsPanel trackId={ws.trackId} count={ws.assetCount} /> : null}
+
+      {ws.status === "ANALYZED" && ws.hooks.length && (ws.owned || ws.trends) ? (
+        <TrendsPanel trackId={ws.trackId} initial={ws.trends} at={ws.trendsAt} hooks={ws.hooks} conceptState={ws.conceptState} canRender={ws.owned} />
+      ) : null}
 
       {ws.hooks.length ? (
         <HookExplorer hooks={ws.hooks} concepts={ws.concepts} signals={ws.signals} axis={ws.axis} trackId={ws.trackId} canRender={ws.owned && ws.status === "ANALYZED"} conceptState={ws.conceptState} />

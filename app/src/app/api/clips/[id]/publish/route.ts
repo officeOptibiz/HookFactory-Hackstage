@@ -9,7 +9,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 /**
- * POST { channel_ids: [...], mode: "queue" | "now" | "at", due_at?, text?, tags?, yt_title?, yt_privacy? }
+ * POST { channel_ids: [...], mode: "queue" | "now" | "at", due_at?, text?, tags?, yt_title?, yt_privacy?, ig_feed? }
+ * Instagram goes out as a Reel (ig_feed: also in the profile grid, default true).
  *   -> 200 { posts: [{ channel, id, dueAt }], failed: [] } (207 when some channels failed)
  * Sends an APPROVED clip of the user's own track to Buffer: Buffer downloads the mp4
  * from a short-lived signed URL, the post is created on the channel, then
@@ -18,7 +19,7 @@ export const maxDuration = 300;
 export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: string }> }) => {
   const { id } = await ctx.params;
   const { sb, user } = await requireUser();
-  const body = (await req.json().catch(() => ({}))) as { channel_id?: unknown; channel_ids?: unknown; mode?: unknown; due_at?: unknown; text?: unknown; tags?: unknown; yt_title?: unknown; yt_privacy?: unknown };
+  const body = (await req.json().catch(() => ({}))) as { channel_id?: unknown; channel_ids?: unknown; mode?: unknown; due_at?: unknown; text?: unknown; tags?: unknown; yt_title?: unknown; yt_privacy?: unknown; ig_feed?: unknown };
   const mode: PublishMode = body.mode === "now" || body.mode === "at" ? body.mode : "queue";
   let dueAt: string | null = null;
   if (mode === "at") {
@@ -70,7 +71,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   const failed: { channel: string; error: string }[] = [];
   for (const channel of channels) {
     try {
-      const post = await createVideoPost({ channel, text, assetId, mode, dueAt, aiGenerated: c.ai_generated_background, youtube });
+      const post = await createVideoPost({ channel, text, assetId, mode, dueAt, aiGenerated: c.ai_generated_background, youtube, instagram: { shareToFeed: body.ig_feed !== false } });
       done.push({ channel: channel.service, id: post.id, dueAt: post.dueAt ?? dueAt });
     } catch (e) {
       failed.push({ channel: channel.service, error: e instanceof Error ? e.message : String(e) });
