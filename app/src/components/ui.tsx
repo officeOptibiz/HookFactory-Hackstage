@@ -40,3 +40,13 @@ export function Dropzone({ title, hint, stroke = "var(--accent)", children }: { 
     </div>
   );
 }
+
+/** Banner for screens that still show example data (not wired to live data yet). */
+export function ExampleBanner({ children }: { children: React.ReactNode }) {
+  return (
+    <div role="note" className="row" style={{ gap: 10, padding: "10px 14px", borderRadius: 10, border: "1px dashed #4A3A1C", background: "#16120A", color: "var(--amber)", fontSize: 13, lineHeight: 1.45 }}>
+      <span className="pill pill-amber" style={{ flexShrink: 0 }}>Date exemplu</span>
+      <span>{children}</span>
+    </div>
+  );
+}

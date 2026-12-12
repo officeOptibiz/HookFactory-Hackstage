@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 // App screens that need a signed-in user. Landing, /a/:token (magic link), /auth and /api/health stay public.
-const PROTECTED = ["/tracks", "/clips", "/approvals", "/journal", "/settings"];
+const PROTECTED = ["/tracks", "/clips", "/approvals", "/buffer", "/leaks", "/journal", "/settings"];
 
 /** Signed-in users are signed out after this long without any request. */
 const IDLE_LIMIT_MS = 60 * 60 * 1000;
