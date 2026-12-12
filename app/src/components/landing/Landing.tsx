@@ -3,7 +3,17 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DEMO_TRACK_ID } from "@/lib/routes";
+import { supabaseBrowser } from "@/lib/supabase/client";
 import { Logo } from "../Icon";
+
+function authError(e: unknown) {
+  const m = e instanceof Error ? e.message : String(e);
+  if (/invalid login credentials/i.test(m)) return "Email sau parolă greșite.";
+  if (/email not confirmed/i.test(m)) return "Confirmă întâi adresa de email (vezi linkul primit).";
+  if (/already registered/i.test(m)) return "Există deja un cont cu acest email. Folosește „Intră”.";
+  if (/rate limit/i.test(m)) return "Prea multe încercări. Mai încearcă peste un minut.";
+  return m || "Nu s-a putut face conectarea.";
+}
 
 const WORDS = ["Demucs", "Whisper pe cuvânt", "librosa", "concepte JSON", "ffmpeg 9:16", "AudioSeal", "magic link", "Buffer"];
 const STEPS = [
@@ -53,8 +63,46 @@ export function Landing() {
     };
   });
 
-  // Backend TODO: POST /api/auth/magic-link { email } -> email with a 15-min single-use link.
-  const send = (e: React.FormEvent) => { e.preventDefault(); setSent(true); };
+  const [mode, setMode] = useState<"signin" | "signup" | "magic">("signin");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("auth") === "error") setErr("Link-ul de conectare a expirat sau a fost deja folosit.");
+  }, []);
+
+  const send = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErr(null);
+    setNote(null);
+    const sb = supabaseBrowser();
+    if (!sb) { setSent(true); return; } // mock mode: no auth backend
+    const next = new URLSearchParams(window.location.search).get("next") || "/tracks";
+    const redirect = `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`;
+    setBusy(true);
+    try {
+      if (mode === "magic") {
+        const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: redirect } });
+        if (error) throw error;
+        setSent(true);
+      } else if (mode === "signup") {
+        const { data, error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: redirect } });
+        if (error) throw error;
+        if (data.session) window.location.assign(next);
+        else setNote("Cont creat. Confirmă adresa din emailul primit, apoi intră cu parola.");
+      } else {
+        const { error } = await sb.auth.signInWithPassword({ email, password });
+        if (error) throw error;
+        window.location.assign(next);
+      }
+    } catch (e) {
+      setErr(authError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <div ref={rootRef} className="landing" onMouseMove={onMove}>
@@ -110,17 +158,30 @@ export function Landing() {
               {!sent ? (
                 <form className="stack" onSubmit={send} style={{ gap: 16 }}>
                   <div>
-                    <h2 className="display" style={{ fontSize: 24, fontWeight: 700, letterSpacing: "-0.02em" }}>Intră în Hook Factory</h2>
-                    <div style={{ fontSize: 14, color: "var(--fg-4)", marginTop: 6 }}>Fără parolă. Primești un link care expiră în 15 minute.</div>
+                    <h2 className="display" style={{ fontSize: 24, fontWeight: 700, letterSpacing: "-0.02em" }}>{mode === "signup" ? "Creează cont" : "Intră în Hook Factory"}</h2>
+                    <div style={{ fontSize: 14, color: "var(--fg-4)", marginTop: 6 }}>
+                      {mode === "magic" ? "Fără parolă. Primești un link de conectare pe email." : "Email și parolă. Piesele tale rămân doar ale tale."}
+                    </div>
+                  </div>
+                  <div className="row" role="tablist" aria-label="Mod de conectare" style={{ gap: 6 }}>
+                    {([["signin", "Intră"], ["signup", "Cont nou"], ["magic", "Magic link"]] as const).map(([id, label]) => (
+                      <button key={id} type="button" role="tab" className="tab" aria-selected={mode === id} aria-pressed={mode === id} onClick={() => { setMode(id); setErr(null); setNote(null); }}>{label}</button>
+                    ))}
                   </div>
                   <label htmlFor="em" style={{ fontSize: 13, color: "var(--fg-3)", marginBottom: -8 }}>Email de lucru</label>
                   <input id="em" type="email" required autoComplete="email" className="input" style={{ height: 48, background: "var(--bg)", borderColor: "var(--line-3)", fontSize: 15 }} placeholder="nume@label.ro" value={email} onChange={(e) => setEmail(e.target.value)} />
-                  <button type="submit" className="btn btn-primary btn-lift" style={{ height: 48, fontSize: 15 }}>Trimite magic link</button>
-                  <div className="row" style={{ gap: 12, fontSize: 12, color: "var(--muted-2)" }}>
-                    <span style={{ flex: 1, height: 1, background: "var(--line-2)" }} />sau<span style={{ flex: 1, height: 1, background: "var(--line-2)" }} />
-                  </div>
-                  <button type="button" className="btn" style={{ height: 48, fontSize: 15, background: "var(--chip)" }}>Continuă cu SSO-ul labelului</button>
-                  <div style={{ fontSize: 12, color: "var(--muted)", lineHeight: 1.5 }}>Acces doar pe invitație. Piesele nelansate stau în stocare privată, cu jurnal complet de acces.</div>
+                  {mode !== "magic" ? (
+                    <>
+                      <label htmlFor="pw" style={{ fontSize: 13, color: "var(--fg-3)", marginBottom: -8 }}>Parolă</label>
+                      <input id="pw" type="password" required minLength={8} autoComplete={mode === "signup" ? "new-password" : "current-password"} className="input" style={{ height: 48, background: "var(--bg)", borderColor: "var(--line-3)", fontSize: 15 }} placeholder={mode === "signup" ? "minim 8 caractere" : ""} value={password} onChange={(e) => setPassword(e.target.value)} />
+                    </>
+                  ) : null}
+                  <button type="submit" disabled={busy} className="btn btn-primary btn-lift" style={{ height: 48, fontSize: 15, opacity: busy ? 0.6 : 1 }}>
+                    {busy ? "Se trimite…" : mode === "magic" ? "Trimite magic link" : mode === "signup" ? "Creează cont" : "Intră"}
+                  </button>
+                  {err ? <div role="alert" className="c-red" style={{ fontSize: 13 }}>{err}</div> : null}
+                  {note ? <div role="status" className="c-accent" style={{ fontSize: 13, lineHeight: 1.5 }}>{note}</div> : null}
+                  <div style={{ fontSize: 12, color: "var(--muted)", lineHeight: 1.5 }}>Piesele nelansate stau în stocare privată, cu jurnal complet de acces.</div>
                 </form>
               ) : (
                 <div className="stack" style={{ gap: 16 }}>
@@ -129,9 +190,9 @@ export function Landing() {
                   </div>
                   <h2 className="display" style={{ fontSize: 24, fontWeight: 700 }}>Verifică-ți emailul</h2>
                   <div style={{ fontSize: 14, color: "#B4B4BE", lineHeight: 1.55 }}>
-                    Ți-am trimis un link de conectare{email ? <> la <b>{email}</b></> : null}. Expiră în <span className="mono c-accent">14:59</span> și merge o singură dată.
+                    Ți-am trimis un link de conectare{email ? <> la <b>{email}</b></> : null}. Merge o singură dată.
                   </div>
-                  <Link href={`/tracks/${DEMO_TRACK_ID}`} className="btn btn-primary btn-lift" style={{ height: 48 }}>Deschide aplicația (demo)</Link>
+                  {supabaseBrowser() ? null : <Link href={`/tracks/${DEMO_TRACK_ID}`} className="btn btn-primary btn-lift" style={{ height: 48 }}>Deschide aplicația (demo)</Link>}
                   <button type="button" className="btn" style={{ background: "transparent", color: "var(--fg-3)" }} onClick={() => setSent(false)}>Folosește alt email</button>
                 </div>
               )}

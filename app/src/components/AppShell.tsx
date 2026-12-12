@@ -22,7 +22,7 @@ function NavList({ title, items, active }: { title: string; items: NavItem[]; ac
 }
 
 /** Sidebar on desktop; top bar + slide-in drawer under 960px. */
-export function AppShell({ children }: { children: React.ReactNode }) {
+export function AppShell({ children, user }: { children: React.ReactNode; user?: { email: string } | null }) {
   const pathname = usePathname();
   const active = activeNav(pathname);
   const [open, setOpen] = useState(false);
@@ -66,13 +66,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
             <div className="bar"><span style={{ width: "12%" }} /></div>
           </div>
-          <div className="user">
-            <span className="avatar" style={{ background: "#2B2350", color: "#D6D0FF" }}>AM</span>
-            <span className="two-line" style={{ lineHeight: 1.3 }}>
-              <span style={{ fontWeight: 500 }}>Andrei M.</span>
-              <span>A&amp;R · OptiBiz Label</span>
-            </span>
-          </div>
+          {user ? (
+            <div className="user">
+              <span className="avatar" style={{ background: "#2B2350", color: "#D6D0FF" }}>{user.email.slice(0, 2).toUpperCase()}</span>
+              <span className="two-line" style={{ lineHeight: 1.3, minWidth: 0, flex: 1 }}>
+                <span style={{ fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis" }} title={user.email}>{user.email}</span>
+                <form action="/auth/signout" method="post">
+                  <button type="submit" className="c-muted" style={{ background: "none", border: 0, padding: 0, font: "inherit", cursor: "pointer" }}>Ieși din cont</button>
+                </form>
+              </span>
+            </div>
+          ) : (
+            <div className="user">
+              <span className="avatar" style={{ background: "#2B2350", color: "#D6D0FF" }}>AM</span>
+              <span className="two-line" style={{ lineHeight: 1.3 }}>
+                <span style={{ fontWeight: 500 }}>Andrei M.</span>
+                <span>A&amp;R · OptiBiz Label</span>
+              </span>
+            </div>
+          )}
         </div>
       </nav>
 

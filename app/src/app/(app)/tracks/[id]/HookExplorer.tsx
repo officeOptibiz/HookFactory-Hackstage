@@ -20,6 +20,7 @@ export function HookExplorer({ hooks, concepts, signals, axis }: { hooks: Hook[]
   }, [hooks, sel]);
 
   const cur = hooks[sel];
+  const shown = cur?.segmentId ? concepts.filter((c) => !c.segmentId || c.segmentId === cur.segmentId) : concepts;
 
   return (
     <>
@@ -82,8 +83,9 @@ export function HookExplorer({ hooks, concepts, signals, axis }: { hooks: Hook[]
           <span className="sub">JSON validat · 3 template-uri ffmpeg</span>
         </div>
         <div className="grid-auto">
-          {concepts.map((c) => (
-            <article key={c.kind} className="concept">
+          {shown.length === 0 ? <div className="c-muted" style={{ fontSize: 13 }}>Niciun concept pentru acest hook încă.</div> : null}
+          {shown.map((c, i) => (
+            <article key={`${c.kind}-${i}`} className="concept">
               <div className="concept-thumb">
                 <div className="mono c-muted" style={{ position: "absolute", top: 8, left: 8, fontSize: 10 }}>9:16</div>
                 <div className="display" style={{ fontWeight: 700, fontSize: 11, lineHeight: 1.2, color: c.tint }}>{c.overlay}</div>

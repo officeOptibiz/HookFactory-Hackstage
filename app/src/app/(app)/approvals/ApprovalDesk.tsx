@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { PlayIcon } from "@/components/Icon";
+import { ShareLink } from "@/components/ShareLink";
 import { PageHead, Tile } from "@/components/ui";
 import { sendDecision } from "@/lib/client-api";
 import type { ReviewItem, ReviewState } from "@/lib/demo";
@@ -13,7 +14,7 @@ const STATE: Record<ReviewState, { label: string; cls: string }> = {
   rejected: { label: "REJECTED", cls: "pill-red" },
 };
 
-export function ApprovalDesk({ track, initial }: { track: string; initial: ReviewItem[] }) {
+export function ApprovalDesk({ track, trackId, live, initial }: { track: string; trackId: string | null; live: boolean; initial: ReviewItem[] }) {
   const [items, setItems] = useState(initial);
   const [sel, setSel] = useState(0);
   const [comment, setComment] = useState("");
@@ -35,11 +36,20 @@ export function ApprovalDesk({ track, initial }: { track: string; initial: Revie
     }
   }
 
+  if (!cur) {
+    return (
+      <>
+        <PageHead crumb="Aprobări" title="Aprobări" />
+        <div className="card" style={{ padding: 24 }}>Niciun clip trimis spre aprobare încă. Clipurile randate apar aici în starea PENDING_APPROVAL.</div>
+      </>
+    );
+  }
+
   return (
     <>
       <PageHead crumb={`${track} · trimise spre aprobare`} title="Aprobări">
         <span className="pill mono" style={{ borderColor: "#4A3A1C", color: "var(--amber)", background: "transparent", padding: "6px 10px", borderRadius: 8 }}>{pending} în așteptare</span>
-        <button type="button" className="btn btn-sm" style={{ height: 40 }}>Generează QR pentru jurat</button>
+        {live ? <ShareLink trackId={trackId} label="Link de aprobare pentru jurat" className="btn btn-sm" /> : <button type="button" className="btn btn-sm" style={{ height: 40 }}>Generează QR pentru jurat</button>}
       </PageHead>
 
       <div className="approve-layout">

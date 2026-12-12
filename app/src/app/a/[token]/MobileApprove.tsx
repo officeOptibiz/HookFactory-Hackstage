@@ -3,10 +3,10 @@
 import { useState } from "react";
 import { Logo, PlayIcon } from "@/components/Icon";
 import { sendDecision } from "@/lib/client-api";
-import type { ReviewState, mobileReview } from "@/lib/demo";
+import type { MobileReview, ReviewState } from "@/lib/demo";
 
-export function MobileApprove({ token, review }: { token: string; review: typeof mobileReview }) {
-  const [s, setS] = useState<ReviewState>("pending");
+export function MobileApprove({ token, review }: { token: string; review: MobileReview }) {
+  const [s, setS] = useState<ReviewState>(review.state ?? "pending");
   const [comment, setComment] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -44,7 +44,7 @@ export function MobileApprove({ token, review }: { token: string; review: typeof
         <div style={{ position: "absolute", right: -60, top: 150, width: 260, height: 260, borderRadius: "50%", border: "1px solid #2F2860" }} />
         <div className="phone-tag" style={{ fontSize: 10, color: "#B9B3E0" }}>9:16 · {review.duration} · watermark {review.wm}</div>
         <div className="phone-text" style={{ fontSize: 28 }}>
-          <span>Ține-mă </span><span className="c-accent">aproape</span><br /><span style={{ color: "#6E6A86" }}>până se aprind luminile</span>
+          {review.overlay ? <span style={{ whiteSpace: "pre-line" }}>{review.overlay}</span> : <><span>Ține-mă </span><span className="c-accent">aproape</span><br /><span style={{ color: "#6E6A86" }}>până se aprind luminile</span></>}
         </div>
         <div className="player">
           <button type="button" className="play" aria-label="Redă clipul"><PlayIcon /></button>
@@ -75,7 +75,12 @@ export function MobileApprove({ token, review }: { token: string; review: typeof
               ? "Clipul intră în coada Buffer pentru vineri, 19:00. Link-ul temporar e doar pentru clip, nu pentru piesă."
               : "Clipul revine în DRAFT cu comentariul tău. Echipa primește notificare."}
           </div>
-          <button type="button" className="btn btn-sm" style={{ alignSelf: "flex-start", marginTop: 4, height: 44 }} onClick={() => decide("pending")}>Anulează</button>
+          <div className="row" style={{ gap: 8, marginTop: 4 }}>
+            <button type="button" className="btn btn-sm" style={{ height: 44 }} onClick={() => decide("pending")}>Anulează</button>
+            {review.pendingLeft && review.pendingLeft > 1 ? (
+              <button type="button" className="btn btn-sm btn-primary" style={{ height: 44 }} onClick={() => window.location.reload()}>Următorul clip →</button>
+            ) : null}
+          </div>
         </div>
       )}
       {error ? <div role="alert" className="c-red" style={{ fontSize: 13 }}>{error}</div> : null}

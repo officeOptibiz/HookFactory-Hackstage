@@ -31,7 +31,7 @@ npm run dev            # http://localhost:3000
 npm run build && npm run start   # ca în producție
 ```
 
-Node ≥ 20.9. Fără `DATABASE_URL`, aplicația rulează cu date demo (`/api/health` arată `"mode": "mock"`).
+Node ≥ 20.9. Config local în `app/.env.local` (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`). Fără ele, aplicația rulează cu date demo (`/api/health` arată `"mode": "mock"`).
 
 ### Worker (`/worker`)
 
@@ -73,24 +73,19 @@ Track-ul de demo e `trk_demo01` (la fel ca în `/contracts/fixtures`). Ecranele 
 
 `POST /api/approvals` primește `{ token, clip_id, action: "APPROVE" | "REJECT" | "UNDO", comment }`. Paginile `/approvals` și `/a/:token` îl apelează deja. Interfața se actualizează imediat și revine la starea anterioară dacă cererea eșuează.
 
-### Cum se leagă backend-ul
+### Backend: Supabase
 
-Tot ce citește interfața trece printr-un singur fișier: **`app/src/lib/data.ts`**.
+Proiect Supabase `hackstage` (eu-west-1). Ține tot: conturi (Auth), Postgres, fișiere (Storage).
 
-1. Setezi `DATABASE_URL` (și restul din `.env.example`) → `dataMode` devine `"live"` (`src/lib/env.ts`).
-2. În `data.ts` înlocuiești corpul fiecărei funcții cu query-uri reale, păstrând tipul returnat:
-   - `getTrackRows`, `getWorkspace`, `getClipBoard`, `getReviewQueue`, `getBufferWeek`, `getLeaks`, `getJournal`, `getSettings`, `getMobileReview` pentru ecrane;
-   - `listTracks`, `getTrack`, `listClips` pentru API.
-3. Implementezi ramura `live` din `src/app/api/approvals/route.ts`: hash token → `magic_links` (neexpirat, nefolosit), verifici tranziția, scrii în `clips` + `approval_log`.
-4. Paginile și componentele nu se schimbă.
+- **Conturi:** email + parolă sau magic link (cardul de login de pe `/`). `src/proxy.ts` reîmprospătează sesiunea și trimite pe `/` pe cine nu e logat. Callback-ul de email e `/auth/callback`.
+- **DB:** tabelele din `contracts/db.sql`, aplicate din `supabase/migrations/`. RLS pe toate: fiecare user vede doar piesele lui (`tracks.owner_id`), plus piesa demo `trk_demo01` (fără owner, doar citire).
+- **Fișiere:** bucket privat `hookfactory-private`, cale `<user_id>/<track_id>/original.<ext>`. Browserul urcă direct în bucket (RLS: doar în folderul propriu), maxim 50 MB per fișier. Ies doar prin link-uri semnate care expiră.
+- **Aprobări:** funcții Postgres (`create_magic_link`, `get_review`, `decide_by_token`, `decide_clip`) verifică token-ul (stocat doar ca sha256) sau userul, validează tranziția și scriu în `approval_log` în aceeași tranzacție. Aplicația folosește doar cheia publishable.
+- **Worker:** primește link semnat la `POST /analyze` (pornit din `POST /api/tracks/:id/analyze`). Ca să urce clipuri în bucket, folosește `SUPABASE_SECRET_KEY` sau cheile S3 (doar pe worker, niciodată în app).
 
-Ce e încă doar interfață (de legat): upload piesă, „Randează”, „Generează QR”, revocare link-uri, export CSV/PDF, comutatoarele local/cloud din Setări, login-ul cu magic link (`POST /api/auth/magic-link`).
+Tot ce citește interfața trece prin `src/lib/data.ts`: fără variabilele Supabase merge pe date demo (`mock`), cu ele citește din `src/lib/live.ts`.
 
-Fișiere utile:
-- `src/lib/types.ts` — tipuri care oglindesc `/contracts` (stări clip, acțiuni jurnal).
-- `src/lib/demo.ts` — datele demo din design; dispare când datele vin din backend.
-- `src/lib/client-api.ts` — apelurile din browser către `/api`.
-- `src/app/globals.css` — tokens și componentele de stil (culori, fonturi, breakpoints).
+Încă doar interfață: „Randează”, export CSV/PDF, comutatoarele din Setări, Buffer și detecția de scurgeri (vin din worker / n8n).
 
 ### Securitate în aplicație
 
@@ -109,11 +104,12 @@ Culori: fundal `#0A0A0C`, accent `#C8FF2E`, secundar `#9B8CFF`. Fonturi: Space G
 - Sursa: branch-ul `main` din acest repo, **Root Directory `/app`**.
 - Builder: Railpack detectează Next.js (`npm run build`, apoi `npm run start`; `PORT` îl dă Railway).
 - Healthcheck: `/api/health`.
+- Variabile: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `APP_BASE_URL` (setate înainte de build, `NEXT_PUBLIC_*` intră în bundle).
 - Flux: lucrăm pe branch-uri (`Mihnea`, `Razvan`), apoi merge în `main` → deploy automat.
 
 ## Librării și tool-uri AI
 
-- **Aplicație:** Next.js 16, React 19, TypeScript. Fără alte dependențe la runtime.
+- **Aplicație:** Next.js 16, React 19, TypeScript, `@supabase/supabase-js`, `@supabase/ssr`.
 - **Design:** ecranele au fost făcute în Claude Design (exportul e în `/design`).
 - **Cod generat cu AI:** UI-ul din `/app` (conversia ecranelor în React, stilurile, stratul de date și API-ul mock) e scris cu Claude Code.
 - **Worker:** vezi `worker/requirements.txt`.

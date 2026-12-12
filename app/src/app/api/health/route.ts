@@ -9,7 +9,7 @@ export function GET() {
     ok: true,
     mode: dataMode,
     configured: {
-      database: Boolean(env.databaseUrl),
+      supabase: Boolean(env.supabaseUrl && env.supabaseKey),
       worker: Boolean(env.workerUrl && env.workerToken),
     },
   });

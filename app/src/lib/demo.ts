@@ -20,8 +20,8 @@ export const trackRows: TrackRow[] = [
 ];
 
 /* ---------- Workspace (Main) ---------- */
-export type Hook = { label: string; range: string; score: string; lyric: string; bars: [number, number]; why: string };
-export type Concept = { kind: string; title: string; desc: string; tags: string; cost: string; overlay: string; tint: string };
+export type Hook = { segmentId?: string; label: string; range: string; score: string; lyric: string; bars: [number, number]; why: string };
+export type Concept = { segmentId?: string; kind: string; title: string; desc: string; tags: string; cost: string; overlay: string; tint: string };
 export type Workspace = {
   trackId: string; title: string; crumb: string; duration: string; bpm: number; linkExpires: string;
   steps: { name: string; meta: string; done: boolean }[];
@@ -167,7 +167,7 @@ export const providers = [
 ];
 export const integrations = [
   { ab: "BF", name: "Buffer", note: "GraphQL · TikTok + Instagram de test", ok: true },
-  { ab: "R2", name: "Cloudflare R2", note: "bucket privat · link-uri semnate", ok: true },
+  { ab: "SB", name: "Supabase", note: "auth · Postgres · bucket privat cu link-uri semnate", ok: true },
   { ab: "G", name: "Gemini + Veo 3 Fast", note: "concepte + fundaluri", ok: true },
   { ab: "n8n", name: "n8n", note: "orchestrare între etape", ok: true },
   { ab: "RP", name: "Replicate", note: "Demucs prin API", ok: false },
@@ -187,3 +187,4 @@ export const mobileReview = {
   expires: "47 min", wm: "#R-0417", duration: "17 s", tags: ["#lyrics", "#nouamuzica", "TikTok + Reels"], cost: "$0.82",
   signedAs: "Andrei M. (A&R)",
 };
+export type MobileReview = typeof mobileReview & { overlay?: string; state?: ReviewState; pendingLeft?: number };

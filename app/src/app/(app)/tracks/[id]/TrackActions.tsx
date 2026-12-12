@@ -1,0 +1,50 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+
+/** Start analysis / delete, for the owner of a live track. */
+export function TrackActions({ trackId, status }: { trackId: string; status: string }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  async function call(path: string, method: string) {
+    setBusy(true);
+    setErr(null);
+    try {
+      const res = await fetch(path, { method });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error || res.statusText);
+      return true;
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Eroare");
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      {status === "UPLOADED" || status === "FAILED" ? (
+        <button type="button" className="btn btn-primary" disabled={busy} onClick={async () => { if (await call(`/api/tracks/${trackId}/analyze`, "POST")) router.refresh(); }}>
+          {status === "FAILED" ? "Reia analiza" : "Pornește analiza"}
+        </button>
+      ) : null}
+      {status === "ANALYZING" ? <button type="button" className="btn" onClick={() => router.refresh()}>Reîmprospătează</button> : null}
+      <button
+        type="button"
+        className="btn btn-danger"
+        disabled={busy}
+        onClick={async () => {
+          if (!window.confirm("Ștergi piesa, clipurile și fișierele ei? Nu se poate anula.")) return;
+          if (await call(`/api/tracks/${trackId}`, "DELETE")) { router.push("/tracks"); router.refresh(); }
+        }}
+      >
+        Șterge
+      </button>
+      {err ? <span role="alert" className="c-red" style={{ fontSize: 13 }}>{err}</span> : null}
+    </>
+  );
+}

@@ -36,3 +36,4 @@ pretrained_models/
 .DS_Store
 .idea/
 .vscode/
+*.tsbuildinfo
