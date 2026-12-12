@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { env } from "@/lib/env";
+import { signAiShots } from "@/lib/ai-shots";
 import { applyHookEdit } from "@/lib/hooks";
 import { handle, HttpError } from "@/lib/http";
 import { cleanStyle } from "@/lib/style";
@@ -72,7 +73,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
     const bucket = db.storage.from(env.storageBucket);
     const { data: audio } = await bucket.createSignedUrl(t.storage_key, 1800);
     if (!audio?.signedUrl) throw new Error("audio file missing in storage");
-    const { data: assets } = await db.from("assets").select("storage_key").eq("track_id", old.track_id).order("created_at").limit(20);
+    const { data: assets } = await db.from("assets").select("storage_key").eq("track_id", old.track_id).order("created_at", { ascending: false }).limit(20); // newest material first
     const assetUrls: string[] = [];
     for (const a of assets ?? []) {
       const { data } = await bucket.createSignedUrl(a.storage_key, 1800);
@@ -80,12 +81,9 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
     }
     const style = cleanStyle(old.style);
     // AI clip: the revision re-cuts the same AI shots (no new generation, no new cost).
-    const aiUrls: string[] = [];
-    for (const x of (Array.isArray(old.ai_shots) ? old.ai_shots : []) as { storage_key?: string }[]) {
-      if (!x?.storage_key) continue;
-      const { data } = await bucket.createSignedUrl(x.storage_key, 1800);
-      if (data?.signedUrl) aiUrls.push(data.signedUrl);
-    }
+    const aiKeys = ((Array.isArray(old.ai_shots) ? old.ai_shots : []) as { storage_key?: string }[])
+      .map((x) => x?.storage_key).filter((k): k is string => Boolean(k));
+    const aiUrls = aiKeys.length ? await signAiShots(old.track_id, aiKeys) : [];
 
     const res = await fetch(`${env.workerUrl.replace(/\/$/, "")}/revise`, {
       method: "POST",

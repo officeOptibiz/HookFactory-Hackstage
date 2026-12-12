@@ -14,6 +14,7 @@ import hashlib
 import json
 import os
 import sys
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
@@ -29,6 +30,7 @@ NEGATIVE = ("text, letters, captions, subtitles, watermark, logo, identifiable f
             "deformed hands, distorted bodies, cartoon")
 STYLE = ("Vertical 9:16 cinematic shot for a music video, shot on 35mm film, shallow depth of field, natural film grain, "
          "slow deliberate camera movement, moody and emotional, no text on screen.")
+HUMAN_STYLE = " Realistic people, natural skin texture, subtle genuine facial expressions, real Romanian location."
 
 
 def key():
@@ -48,11 +50,25 @@ OMNI_RES = os.getenv("OMNI_RESOLUTION", "1080p")
 OMNI_USD_PER_S = {"360p": 0.023, "720p": 0.07, "1080p": 0.104, "4k": 0.209}
 
 
+_tl = threading.local()
+
+
+def use(engine, refs=None):
+    """Motorul pentru firul curent (o cerere): omni | seedance | veo | None = implicit. `refs`: poze ale artistului
+    (URL-uri semnate) ca referință — doar Seedance (reference-to-video)."""
+    _tl.engine = engine if engine in ("omni", "seedance", "veo") else None
+    _tl.refs = list(refs or [])[:9] if _tl.engine == "seedance" else []
+
+
+def _refs():
+    return getattr(_tl, "refs", None) or []
+
+
 def provider():
-    """veo (Google Cloud, dacă e configurat) | omni (Gemini Omni Flash, cu cheia din AI Studio) | None.
-    VIDEO_AI_PROVIDER=veo|omni forțează unul."""
-    forced = os.getenv("VIDEO_AI_PROVIDER")
-    if forced in ("veo", "omni"):
+    """veo (Google Cloud, dacă e configurat) | omni (Gemini Omni Flash, cu cheia din AI Studio) | seedance
+    (Seedance 2.5 prin fal.ai, FAL_KEY) | None. `use()` pe cerere sau VIDEO_AI_PROVIDER forțează unul."""
+    forced = getattr(_tl, "engine", None) or os.getenv("VIDEO_AI_PROVIDER")
+    if forced in ("veo", "omni", "seedance"):
         return forced
     if vertex():
         return "veo"
@@ -62,7 +78,11 @@ def provider():
 
 
 def available():
-    return provider() is not None
+    p = provider()
+    if p == "seedance":
+        import seedance
+        return seedance.available()
+    return p is not None
 
 
 def _omni_client():
@@ -122,6 +142,9 @@ def tier(name):
 
 
 def usd_per_s(name):
+    if "seedance" in name:
+        import seedance
+        return seedance.usd_per_s()
     if "omni" in name:
         return OMNI_USD_PER_S.get(OMNI_RES, 0.104)
     return float(os.getenv("VEO_USD_PER_S") or USD_PER_S[tier(name)])
@@ -131,6 +154,11 @@ def model(quality=None):
     """VEO_MODEL sau modelul ales pentru nivelul de calitate (best implicit)."""
     if provider() == "omni":
         return OMNI_MODEL
+    if provider() == "seedance":               # în nume intră și referințele → cache separat
+        import hashlib as _h
+        import seedance
+        refs = "|".join(u.split("?")[0] for u in _refs())
+        return seedance.MODEL + (f"+ref{_h.sha256(refs.encode()).hexdigest()[:8]}" if refs else "")
     if os.getenv("VEO_MODEL"):
         return os.environ["VEO_MODEL"]
     q = quality or QUALITY
@@ -179,6 +207,47 @@ Reguli stricte (altfel cadrul e blocat de filtre):
 - Un singur plan continuu, 6 secunde, o acțiune simplă și clară. Descrie concret: subiect, acțiune, loc, lumină, culoare, lentilă, mișcare.
 Câmpurile `vers`, `metafora`, `loc`, `ce_arata` sunt în ROMÂNĂ (le vede echipa); doar `prompt` e în engleză."""
 
+# Personajele din cadre: „oameni” (implicit — personaje umane inventate, cu față și emoții, ca un scurtmetraj),
+# „artist” (artistul din pozele de referință, doar Seedance, cu acordul lui), „anonim” (siluete, fără fețe).
+CAST = ("oameni", "artist", "anonim")
+_ANON = "Fără fețe identificabile: oamenii doar de la spate, în siluetă, mâini, picioare, departe, flu."
+_HUMAN = """PERSONAJE UMANE (obligatoriu): clipul are 1–2 personaje inventate (adulți, 20–35 de ani), aceleași în toate cadrele,
+descrise IDENTIC în fiecare prompt (vârstă, păr, haine, un detaliu memorabil — ex. „a 26-year-old woman with a short dark
+bob, oversized beige trench coat, small silver hoop earrings”), ca să pară aceiași oameni. Se văd fețele, cu emoții reale și
+subtile (un zâmbet care se stinge, ochi umezi, privire pierdută, râs scurt), gesturi mici și adevărate (își șterge ochii cu
+mâneca, ține telefonul și nu scrie, dansează singur în bucătărie, se uită pe geamul tramvaiului). Locuri reale și
+recognoscibile din România (bloc cu balcoane, tramvai noaptea, peron de metrou, bucătărie cu gresie veche, Mamaia
+extrasezon, pasaj subteran, parcare de mall, acoperiș de bloc). Stil: realism cinematic, ca un scurtmetraj sau un
+videoclip filmat cu actori — piele naturală, lumină practică (felinare, neon, ecran de telefon), cameră de mână stabilă.
+Metaforele se fac prin ACȚIUNI și obiecte reale (o cană lăsată pentru doi, o geacă uitată pe scaun), nu prin efecte
+abstracte („lumină lichidă”, „panglici de lumină”, „siluete din raze”) — acestea sunt interzise. Personajele NU sunt
+persoane reale sau celebre și nu seamănă intenționat cu cineva anume."""
+_ARTIST = """ARTISTUL ÎN CADRE: personajul principal e persoana din imaginile de referință (artistul, cu acordul lui). În
+fiecare prompt scrie „the person from the reference images” și păstrează-i fața, părul și hainele; nu inventa alt chip.
+Restul regulilor de la personaje umane (emoții reale, gesturi mici, locuri reale din România, fără efecte abstracte) se aplică."""
+
+
+def cast_rules(cast):
+    cast = cast if cast in CAST else "oameni"
+    if cast == "anonim":
+        return _ANON
+    return "Fețele se văd (vezi PERSONAJE)." + "\n" + (_HUMAN if cast == "oameni" else _HUMAN + "\n" + _ARTIST)
+
+
+def _system(base, cast):
+    """Promptul regizorului cu regulile de personaje alese (înlocuiește regula „fără fețe”)."""
+    s = base.replace(_ANON, cast_rules(cast).split("\n")[0])
+    s = s.replace("fără fețe identificabile (doar siluete, mâini, de la spate, departe), fără persoane\nreale",
+                  ("fără fețe identificabile (doar siluete, mâini, de la spate, departe), fără persoane\nreale"
+                   if cast == "anonim" else "fără persoane reale sau celebre"))
+    if cast != "anonim":
+        s = s.replace("- Fără artist, fără nume de persoane reale, fără branduri.",
+                      "- Fără nume de persoane reale, fără branduri." if cast == "oameni" else "- Fără nume de persoane, fără branduri.")
+        s = s.replace("mers pe jos văzut din spate — cel mult o dată în tot clipul).",
+                      "mers pe jos văzut din spate — cel mult o dată în tot clipul).\n\n" + "\n".join(cast_rules(cast).split("\n")[1:]))
+    return s
+
+
 _TIP = ["cadru larg", "detaliu", "macro", "interior", "natura", "obiect", "lumina abstracta", "aerian"]
 SHOTS_SCHEMA = {
     "type": "object", "additionalProperties": False, "required": ["intelegere", "paleta", "cadre"],
@@ -215,7 +284,7 @@ def _moments(words, n):
     return out
 
 
-def shot_prompts(concept, words=None, idea=None, n=3, look_hint=None, only=False, song=None, trend=None):
+def shot_prompts(concept, words=None, idea=None, n=3, look_hint=None, only=False, song=None, trend=None, cast="oameni"):
     """Prompturile (engleză) pentru n cadre, câte unul pe moment din versuri, cu varietate verificată."""
     from llm import chat_json
     moments = _moments(words or [], n)
@@ -248,10 +317,12 @@ def shot_prompts(concept, words=None, idea=None, n=3, look_hint=None, only=False
         if cliche > 1:
             return "Prea multe clișee (stradă udă / mers din spate): cel mult un cadru de acest fel."
         return None
-    d = chat_json(SHOTS_SYSTEM, user, SHOTS_SCHEMA, name="cadre_ai", check=check, model=CREATIVE_MODEL, retries=3)
+    d = chat_json(_system(SHOTS_SYSTEM, cast), user, SHOTS_SCHEMA, name="cadre_ai", check=check, model=CREATIVE_MODEL, retries=3)
     print("regizor AI:", json.dumps(d["intelegere"], ensure_ascii=False), flush=True)
-    return [{"prompt": f"{c['prompt'].strip()} Color palette: {d['paleta']}. {STYLE}",
-             "ce_arata": f"{c['ce_arata']} ({c['tip_plan']}, {c['loc']})", "vers": c["vers"]}
+    hs = HUMAN_STYLE if cast != "anonim" else ""
+    return [{"prompt": f"{c['prompt'].strip()} Color palette: {d['paleta']}. {STYLE}{hs}",
+             "ce_arata": f"{c['ce_arata']} ({c['tip_plan']}, {c['loc']})", "vers": c["vers"],
+             "intelegere": d["intelegere"]}
             for c in d["cadre"]]
 
 
@@ -259,6 +330,9 @@ def generate(prompt, out, seconds=SECONDS, timeout=480, quality=None):
     """Un cadru → `out` (mp4), cu furnizorul activ (Veo sau Omni Flash). Ridică excepție dacă nu iese."""
     if provider() == "omni":
         return omni_generate(prompt, out, seconds)
+    if provider() == "seedance":
+        import seedance
+        return seedance.generate(prompt, out, seconds, ref_urls=_refs() or None)
     client = _client()
     q = quality or QUALITY
     names = [os.environ["VEO_MODEL"]] if os.getenv("VEO_MODEL") else \
@@ -334,7 +408,10 @@ def shots(prompts, work_dir, storage=None, track_id="misc", quality=None):
     if todo:
         _budget(len(todo))
 
+        eng, refs = getattr(_tl, "engine", None), _refs()
+
         def one(it):
+            use(eng, refs)                              # firele din pool nu moștenesc motorul cererii
             try:
                 for attempt in range(3):          # limită de rată / supraîncărcare → reîncercăm
                     try:
@@ -403,15 +480,18 @@ SEQ_SCHEMA = {
 
 
 def sequence_split(dur):
-    """(secunde prima generare, secunde continuare); continuarea e 0 dacă hook-ul încape într-o generare."""
+    """(secunde prima generare, secunde continuare); continuarea e 0 dacă hook-ul încape într-o generare.
+    Seedance face până la 30 s dintr-o bucată → fără continuare."""
     dur = max(3.0, float(dur))
+    if provider() == "seedance":
+        return int(min(30, max(4, round(dur + 0.5)))), 0
     if dur <= 15:
         return int(round(dur + 0.5)), 0
     ext = min(10, max(3, int(round(dur - 12 + 0.5))))
     return int(min(15, round(dur + 0.5 - ext))), ext
 
 
-def sequence_prompt(concept, words, dur, idea=None, look_hint=None, song=None, trend=None):
+def sequence_prompt(concept, words, dur, idea=None, look_hint=None, song=None, trend=None, cast="oameni"):
     from llm import chat_json
     first, ext = sequence_split(dur)
     user = json.dumps({
@@ -422,11 +502,25 @@ def sequence_prompt(concept, words, dur, idea=None, look_hint=None, song=None, t
         "aspect_videoclip": look_hint or "cinematic, cald, melancolic, lumină de apus și albastru de noapte",
         "secunde_inceput": first, "secunde_continuare": ext,
     }, ensure_ascii=False)
-    d = chat_json(SEQ_SYSTEM, user, SEQ_SCHEMA, name="plan_secventa", model=CREATIVE_MODEL, retries=2)
+    seq_sys = _system(SEQ_SYSTEM, cast)
+    if cast != "anonim":                         # plan-secvență cu oameni: un scurtmetraj dintr-o bucată
+        seq_sys += ("\nPlan-secvență cu personaje: camera (steadicam) urmărește personajul printr-un loc real, ca un "
+                    "scurtmetraj filmat dintr-o bucată; emoția crește de la o etapă la alta prin ce face și ce simte el, "
+                    "iar trecerile de loc se fac fizic (iese pe ușă, urcă în tramvai, ajunge pe acoperiș), nu prin efecte. "
+                    "Realist pentru durată: cel mult 2 locuri și 3–4 acțiuni simple în total; fiecare prompt (`inceput`, "
+                    "`continuare`) are cel mult 140 de cuvinte — un generator video urmează bine puține lucruri clare. "
+                    "Nu cita și nu traduce versurile în prompt; arată emoția lor.")
+
+    def check(d):
+        if cast == "anonim":
+            return None
+        long = [k for k in ("inceput", "continuare") if len(d[k].split()) > 160]
+        return f"{', '.join(long)}: prea lung (max 140 de cuvinte). Scurtează, păstrează doar esențialul." if long else None
+    d = chat_json(seq_sys, user, SEQ_SCHEMA, name="plan_secventa", model=CREATIVE_MODEL, retries=2, check=check)
     print("regizor AI:", json.dumps(d["intelegere"], ensure_ascii=False), flush=True)
-    tail = f" Color palette: {d['paleta']}. {STYLE} One continuous take, no cuts."
+    tail = f" Color palette: {d['paleta']}. {STYLE}{HUMAN_STYLE if cast != 'anonim' else ''} One continuous take, no cuts."
     return {"inceput": d["inceput"].strip() + tail, "continuare": d["continuare"].strip() + tail,
-            "secunde": [first, ext], "ce_arata": d["ce_arata"]}
+            "secunde": [first, ext], "ce_arata": d["ce_arata"], "intelegere": d["intelegere"]}
 
 
 def omni_sequence(seq, out):
@@ -477,14 +571,32 @@ def sequence_shot(seq, work_dir, storage=None, track_id="misc"):
     """Planul-secvență cu cache în bucket (`ai/<track>/seq_<hash>.mp4`). Întoarce ([{path, storage_key, ...}], cost)."""
     work_dir = Path(work_dir)
     work_dir.mkdir(parents=True, exist_ok=True)
-    h = hashlib.sha256(f"{OMNI_MODEL}|{seq['secunde']}|{seq['inceput']}|{seq['continuare']}".encode()).hexdigest()[:16]
+    m = model()
+    h = hashlib.sha256(f"{m}|{seq['secunde']}|{seq['inceput']}|{seq['continuare']}".encode()).hexdigest()[:16]
     key, path = f"ai/{track_id}/seq_{h}.mp4", work_dir / f"seq_{h}.mp4"
     if storage and storage.exists(key):
         storage.get(key, path)
         return [{"path": path, "storage_key": key, "ce_arata": seq["ce_arata"], "cached": True}], 0.0
-    info = omni_sequence(seq, path)
+    if provider() == "seedance":             # o singură generare de până la 30 s
+        import seedance
+        prompt = seq["inceput"] + (" Then, in the same continuous take: " + seq["continuare"]
+                                   if seq["secunde"][1] == 0 and seq.get("continuare") else "")
+        info = seedance.generate(prompt, path, seconds=sum(seq["secunde"]), ref_urls=_refs() or None)
+        info["mod_continuare"] = None
+    else:
+        info = omni_sequence(seq, path)
     if storage:
         storage.put(path, key, content_type="video/mp4")
-    cost = round(sum(seq["secunde"]) * usd_per_s(OMNI_MODEL), 2)
+    cost = round(sum(seq["secunde"]) * usd_per_s(m), 2)
     print(f"plan-secvență gata în {info['elapsed_s']}s ({info['seconds']:.1f}s video, {info['mod_continuare']}), ~{cost} $", flush=True)
     return [{"path": path, "storage_key": key, "ce_arata": seq["ce_arata"], "cached": False}], cost
+
+
+def estimate(mode, n=3, seconds=None):
+    """Cost și timp estimate, înainte de generare (pentru ecranul „Propunere AI”)."""
+    rate = usd_per_s(OMNI_MODEL if provider() == "omni" else model())
+    if mode == "secventa":
+        sec = sum(seconds or [12, 9])
+        return {"cost_estimat_usd": round(sec * rate, 2), "motor": provider(),
+                "minute_estimate": [3, 7] if provider() == "seedance" else [6, 10]}
+    return {"cost_estimat_usd": round(n * SECONDS * rate, 2), "minute_estimate": [round(n * 1.2), round(n * 2.3)]}

@@ -71,7 +71,7 @@
 
 **Până la draft (19:00)**
 - [x] Randare mai bună: cuvântul cântat cu „pop” + casetă, zoom pe beat la montaj, bară de progres, zone sigure TikTok/Reels, stil mai distinct pe template
-- [ ] Concepte mai bune: text de ecran scurt și natural în română, fără emoji, call-to-action în descriere
+- [x] Concepte mai bune: text de ecran scurt și natural în română, fără emoji, call-to-action în descriere
 - [x] Trenduri TikTok: integrare Apify + catalog de formate + potrivire cu AI + `trends` în contract
 - [x] Clipuri de demo pre-generate, verificate cadru cu cadru
 - [x] README: lista librăriilor și a tool-urilor AI, ce e generat de AI (pentru predare)
@@ -123,21 +123,41 @@
 - [ ] (dacă decidem) Workflow n8n → HeyGen pentru AI Twin; export în `/n8n`
 - [ ] Pitch: 4 slide-uri + demo 60 s / 4 min, răspunsuri pentru întrebări (drepturi, cost, scalare, om vs. AI)
 
+## ✅ Cadre AI în aplicație — gata (Răzvan, 12 dec. ~21:00)
+
+**De ce a eșuat randarea „Doar AI” pe `trk_1a1203da`:** worker-ul a generat toate cele 6 cadre (340 s, ~3,70 $, sunt în bucket), dar **Railway taie cererile HTTP care durează peste ~5 min** → aplicația a primit 502 fără corp → „worker /ai-shots 502: fără cadre”. Orice generare de peste ~5 min (6 cadre, plan-secvență) va eșua la fel cât timp aplicația așteaptă pe aceeași conexiune.
+
+1. [x] **Job în fundal în loc de cerere lungă** (`app/src/app/api/tracks/[id]/render/route.ts`, la `fetch(`${worker}/ai-shots`)`):
+   - trimite același corp + `"background": true` → răspunde imediat `{job_id, status: "running"}`;
+   - apoi `GET /ai-shots/jobs/{job_id}` la ~10 s până la `status: "done"` (→ `result` = exact ce întorcea `/ai-shots` înainte: `{cost_usd, shots: [{storage_key, ce_arata}]}`) sau `"failed"` (→ `error`);
+   - limită totală ~20 min; `404` = worker repornit în timpul generării → trimite din nou `/ai-shots` (aceeași cerere repetată primește același job, fără cost dublu, cât timp rulează sau în ultima oră).
+2. [x] **A treia opțiune de imagine: „Plan-secvență AI”** (`mode: "secventa"`) — **asta voia Răzvan**: un singur cadru continuu pe tot hook-ul, fără tăieturi (~21 s, ~2,20 $, 6–10 min). În `ImagePicker.tsx` / `style-store.ts` / `AI_SHOTS` (`secventa: 1`), în `start_render` (`p_ai_mode`) și în `ClipGrid` (eticheta „AI · secvență”). La `/ai-shots` trimite `mode: "secventa"` + `duration_s` (= `end_s − start_s` al hook-ului); la `/render`: `ai_shot_urls: [url-ul singurului cadru]`, `ai_mode: "secventa"`. Exemplu: `worker/out/secventa_pov.mp4`. Recomandat ca opțiune implicită pentru „AI”.
+3. [x] **Context pentru regizorul AI (LLM)** — la `/ai-shots` (și `/ai-plan`) trimite și:
+   - `song`: `{"title", "artist", "versuri": <toate versurile din analysis.words, unite>, "tempo_bpm": analysis.tempo_bpm, "kind": seg.kind, "energy": seg.features.energy}`;
+   - `trend` (când randezi din secțiunea Trenduri): `{"nume", "format", "idee"}` din match-ul ales.
+   Cu ele, AI-ul înțelege întâi piesa (poveste, stare, ritm vizual), apoi scrie cadrele: câte unul pe vers, cu treceri fără salturi.
+4. [x] **Propunerea AI înainte de cost** — `POST /ai-plan` (același corp ca `/ai-shots`, fără `background`; ~20–40 s, cenți) → `{mode, intelegere: {poveste_piesa, stare, ritm_vizual}, cadre: [{vers, ce_arata, prompt}] | secventa: {inceput, continuare, secunde, ce_arata}, cost_estimat_usd, minute_estimate: [min, max]}`. Ecran „Propunere AI”: arată ce a înțeles + cadrele (editabile: `prompt` / `ce_arata`, șterge / reordonează) + costul → buton „Generează (≈ X $)” → `/ai-shots` cu `"plan": {"cadre": [...]}` sau `{"secventa": {...}}` + `"background": true` → se generează EXACT propunerea editată.
+5. [ ] **Recuperare `trk_1a1203da`:** cele 6 cadre deja plătite sunt în bucket (`ai/trk_1a1203da/`); Răzvan / A poate randa clipul din ele dacă e nevoie.
+
+Tot gata: ștergerea clipurilor eșuate (pe clip și „Șterge eșuatele”, doar proprietarul), cadrele AI semnate cu cheia de server, redirect de login reparat.
+
+Notă: `/render` cu `ai_visuals` (generare + randare într-un singur apel) are aceeași problemă de 5 min → folosiți doar fluxul în 2 pași (`/ai-shots` job → `/render` cu `ai_shot_urls`).
+
 ## Control mai mare înainte de randare (cerut de Răzvan, 12 dec.)
 
 Principiu: utilizatorul vede și modifică totul **înainte** să consume credite (cadre AI) sau timp de randare.
 
 1. **Hook-ul ajustabil pe waveform** — mânere de tras pentru început / sfârșit pe forma de undă (snap pe beat și pe începutul unui vers), lungime 6–30 s.
    - [x] **B (Mihnea)** *(gata: forma de undă reală (decodată din piesă în browser) cu mânere verzi pe hook-ul selectat, lipire pe beat / început de vers, 6–30 s, ← → pe mâner = 0,1 s; „Salvează hook-ul” → `tracks.hook_edits`; randarea, „Refă cu comentariul” și trendurile folosesc tăietura salvată, cu versurile recalculate din `analysis.words`; „Revino la tăietura din analiză”)*: mânere pe waveform + snap; la `/render` trimite `segment.start_s/end_s` noi + `words` tăiate din `track_words`.
-   - [ ] **A:** endpoint `POST /snap` (opțional): primește start/end aproximative → întoarce cele mai apropiate beat-uri / începuturi de vers.
+   - [x] ~~**A:** endpoint `POST /snap` (opțional)~~ — nu mai e nevoie, lipirea pe beat / vers se face în browser: primește start/end aproximative → întoarce cele mai apropiate beat-uri / începuturi de vers.
 2. **Ascultare înainte de randare** — buton ▶ care redă exact bucata selectată, ca să nu fie tăieturi greșite cu câteva secunde.
    - [x] **B** *(gata: „▶ Ascultă” redă exact bucata selectată, cu cursor pe forma de undă, se oprește singur la sfârșit)*: player audio pe interval (`currentTime = start`, oprire la `end`), din fișierul piesei; fără worker.
 3. **Textul pe ecran: sugerat de AI, editabil** — unde apare (sus / mijloc / jos, momentul) și ce scrie (header + versuri / fraze cheie).
-   - [ ] **A:** `POST /text-plan` → `{header, cues: [{start_s, end_s, text, position}]}` din concept + versuri; `/render` acceptă `text_cues` care le înlocuiesc pe cele automate.
+   - [ ] *(amânat după 23:00 — nu intră în demo)* **A:** `POST /text-plan` → `{header, cues: [{start_s, end_s, text, position}]}` din concept + versuri; `/render` acceptă `text_cues` care le înlocuiesc pe cele automate.
    - [ ] **B:** editor de text pe cronologie (modificare text, mutare, ștergere) + previzualizare cu poza / cadrul de fundal.
 4. **Cadre AI: propunerea întâi, generarea după** — înainte de orice cost: regizorul AI arată ce a înțeles din piesă (poveste, stare, ritm), lista de cadre (vers → ce arată, loc, tip de plan) sau planul-secvență, plus costul și timpul estimate.
-   - [ ] **A:** `POST /ai-plan` (fără cost la Omni, doar LLM) → `{intelegere, cadre[{vers, ce_arata, prompt}], cost_estimat_usd, minute_estimate}`; `/ai-shots` acceptă planul editat (`prompts`) și generează exact acele cadre.
-   - [ ] **B:** ecran „Propunere AI”: utilizatorul editează / șterge / reordonează cadrele, alege mod (mix / doar AI / plan-secvență), vede costul → buton „Generează (≈3,70 $)”.
+   - [x] **A:** `POST /ai-plan` (fără cost la Omni, doar LLM) → `{intelegere, cadre[{vers, ce_arata, prompt}], cost_estimat_usd, minute_estimate}`; `/ai-shots` acceptă planul editat (`prompts`) și generează exact acele cadre.
+   - [x] **B** *(făcut de Răzvan: în panoul „Randează”, cu „Plan-secvență AI” implicit când nu există videoclip)*: ecran „Propunere AI”: utilizatorul editează / șterge / reordonează cadrele, alege mod (mix / doar AI / plan-secvență), vede costul → buton „Generează (≈3,70 $)”.
 
 ## Infrastructură (de știut)
 

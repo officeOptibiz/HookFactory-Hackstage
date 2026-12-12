@@ -4,6 +4,7 @@ import { dataMode, env } from "@/lib/env";
 import { handle, HttpError } from "@/lib/http";
 import { applyHookEdit } from "@/lib/hooks";
 import { STALE_RENDER_MS } from "@/lib/live";
+import { AI_UNITS, aiBody, aiShotsJob, dbAiMode, isAiMode, isAiEngine, toCast, signAiShots, type AiMode, type AiTrend } from "@/lib/ai-shots";
 import { cleanStyle, type ClipStyle } from "@/lib/style";
 import { cleanPlan } from "@/lib/text-plan";
 
@@ -11,27 +12,26 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 900;
 
 type Word = { w: string; start_s: number; end_s: number };
-type Segment = { id: string; start_s: number; end_s: number; words?: Word[] };
-type Analysis = { beats_s?: number[]; words?: Word[]; segments?: Segment[] };
+type Segment = { id: string; start_s: number; end_s: number; words?: Word[]; kind?: string; features?: { energy?: number } };
+type Analysis = { beats_s?: number[]; words?: Word[]; segments?: Segment[]; tempo_bpm?: number };
 type ConceptRow = {
   id: string; segment_id: string; template: string; on_screen_text: string;
   description: string; hashtags: string[]; creator_brief: string | null;
 };
 
 const MAX_PER_CALL = 9;
-/** AI shots per clip (worker defaults) and per request: the worker caps generation at 20 shots / day. */
-const AI_SHOTS = { mix: 3, only: 6 } as const;
+/** AI shots per request: the worker caps generation at 20 shots / day (AI_UNITS per clip). */
 const MAX_AI_SHOTS_PER_CALL = 12;
-type AiMode = keyof typeof AI_SHOTS;
-type AiShot = { storage_key: string; ce_arata?: string | null };
 
 /**
  * POST { concept_ids?: string[], subtitles?: "word" | "phrase", style?: ClipStyle,
- *        image?: "video" | "mix" | "only", idea?: string,
+ *        image?: "video" | "mix" | "only" | "secventa", idea?: string, trend?: {nume, format, idee},
+ *        plan?: <the /ai-plan proposal, edited; only with one concept>,
  *        texts?: { [concept_id]: { header_text, text_cues } } } -> 202 { clips: [...] }
  * texts: on-screen text edited on the timeline (lib/text-plan.ts), merged into that concept's style.
- * image "mix" / "only": for each clip the worker first generates AI shots (POST /ai-shots,
- * minutes; the clip shows "se generează cadrele AI…"), then renders with ai_shot_urls + ai_mode.
+ * image "mix" / "only" / "secventa": for each clip the worker first generates the AI shots as a
+ * background job (POST /ai-shots + polling, minutes; the clip shows "se generează cadrele AI…"),
+ * then renders with ai_shot_urls + ai_mode. "secventa" = one continuous AI take over the whole hook.
  * Without concept_ids: every concept of the track. For each concept, start_render()
  * opens a clip in RENDERING; after the response the app calls the worker's POST /render
  * one clip at a time (contracts/README.md) and records the result with finish_render().
@@ -42,13 +42,19 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   if (!env.workerUrl || !env.workerToken) throw new HttpError(503, "worker not configured (WORKER_URL / WORKER_TOKEN)");
   const { id } = await ctx.params;
   const { sb, user } = await requireUser();
-  const body = (await req.json().catch(() => ({}))) as { concept_ids?: unknown; subtitles?: unknown; style?: unknown; image?: unknown; idea?: unknown; texts?: unknown };
+  const body = (await req.json().catch(() => ({}))) as { concept_ids?: unknown; subtitles?: unknown; style?: unknown; image?: unknown; idea?: unknown; texts?: unknown; trend?: unknown; plan?: unknown; engine?: unknown; artist_ref?: unknown; cast?: unknown; latest_asset_only?: unknown };
   const texts = body.texts && typeof body.texts === "object" ? (body.texts as Record<string, unknown>) : {};
   const subtitles = body.subtitles === "phrase" ? "phrase" : "word";
-  const aiMode: AiMode | null = body.image === "mix" || body.image === "only" ? body.image : null;
+  const aiMode: AiMode | null = isAiMode(body.image) ? body.image : null;
   const idea = typeof body.idea === "string" && body.idea.trim() ? body.idea.trim().slice(0, 500) : null;
+  const trend = body.trend && typeof body.trend === "object" ? (body.trend as AiTrend) : null;
+  const engine = isAiEngine(body.engine) ? body.engine : null;
+  const artistRef = engine === "seedance" && body.artist_ref === true;
+  const cast = toCast(body.cast, artistRef);
+  const latestOnly = body.latest_asset_only === true;
+  const plan = body.plan && typeof body.plan === "object" ? body.plan : null;
 
-  const { data: t } = await sb.from("tracks").select("id,owner_id,status,storage_key,analysis,hook_edits").eq("id", id).maybeSingle();
+  const { data: t } = await sb.from("tracks").select("id,owner_id,title,artist,status,storage_key,analysis,hook_edits").eq("id", id).maybeSingle();
   if (!t || t.owner_id !== user.id) throw new HttpError(404, "track not found");
   if (t.status !== "ANALYZED") throw new HttpError(409, "track is not analyzed yet");
   const analysis = (t.analysis ?? {}) as Analysis;
@@ -66,8 +72,9 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   const { data: concepts, error: cErr } = await q;
   if (cErr) throw cErr;
   if (!concepts?.length) throw new HttpError(404, "no concepts to render");
-  if (aiMode && concepts.length * AI_SHOTS[aiMode] > MAX_AI_SHOTS_PER_CALL) {
-    const max = Math.floor(MAX_AI_SHOTS_PER_CALL / AI_SHOTS[aiMode]);
+  if (plan && concepts.length !== 1) throw new HttpError(400, "propunerea AI se aplică unui singur concept");
+  if (aiMode && concepts.length * AI_UNITS[aiMode] > MAX_AI_SHOTS_PER_CALL) {
+    const max = Math.floor(MAX_AI_SHOTS_PER_CALL / AI_UNITS[aiMode]);
     throw new HttpError(400, `cadre AI: cel mult ${max} ${max === 1 ? "concept" : "concepte"} odată (plafon de cost) — randează conceptele pe rând`);
   }
 
@@ -88,9 +95,9 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
     const raw = (analysis.segments ?? []).find((s) => s.id === c.segment_id);
     const cut = raw ? applyHookEdit(raw, t.hook_edits, analysis.words) : null;
     const span: [number, number] | null = cut ? [cut.start_s, cut.end_s] : null;
-    const plan = cut ? cleanPlan(texts[c.id], cut.end_s - cut.start_s) : null;
-    if (plan && span) {
-      style = { ...(style ?? {}), header_text: plan.header_text, text_cues: plan.text_cues, text_span: span };
+    const textPlan = cut ? cleanPlan(texts[c.id], cut.end_s - cut.start_s) : null;
+    if (textPlan && span) {
+      style = { ...(style ?? {}), header_text: textPlan.header_text, text_cues: textPlan.text_cues, text_span: span };
     } else if (style?.text_cues && (!span || !style.text_span || Math.abs(style.text_span[0] - span[0]) > 0.01 || Math.abs(style.text_span[1] - span[1]) > 0.01)) {
       // cues made for another cut of the hook: back to the automatic lyrics
       const rest = { ...style };
@@ -98,7 +105,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
       delete rest.text_span;
       style = Object.keys(rest).length ? rest : null;
     }
-    const { data, error } = await sb.rpc("start_render", { p_track_id: id, p_concept_id: c.id, p_subtitles: subtitles, p_style: style, p_ai_mode: aiMode });
+    const { data, error } = await sb.rpc("start_render", { p_track_id: id, p_concept_id: c.id, p_subtitles: subtitles, p_style: style, p_ai_mode: dbAiMode(aiMode) });
     if (error) {
       if (error.code === "22023") continue; // already rendering
       throw error;
@@ -112,11 +119,22 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
 
   after(async () => {
     const { data: audio } = await bucket.createSignedUrl(t.storage_key, ttl);
-    const { data: assets } = await sb.from("assets").select("storage_key").eq("track_id", id).order("created_at").limit(20);
+    // Newest material first: the renderer uses the first video as the background (montage uses all of them).
+    const { data: assets } = await sb.from("assets").select("storage_key").eq("track_id", id)
+      .order("created_at", { ascending: false }).limit(latestOnly ? 1 : 20);
     const assetUrls: string[] = [];
     for (const a of assets ?? []) {
       const { data } = await bucket.createSignedUrl(a.storage_key, ttl);
       if (data?.signedUrl) assetUrls.push(data.signedUrl);
+    }
+    // Seedance: the artist's photos as reference images, so the artist appears in the AI shots.
+    const refImages: string[] = [];
+    if (artistRef) {
+      const { data: imgs } = await sb.from("assets").select("storage_key").eq("track_id", id).eq("kind", "image").order("created_at").limit(3);
+      for (const a of imgs ?? []) {
+        const { data } = await bucket.createSignedUrl(a.storage_key, ttl);
+        if (data?.signedUrl) refImages.push(data.signedUrl);
+      }
     }
 
     for (const { clipId, concept, style } of jobs) {
@@ -129,24 +147,17 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
         const words = seg.words;
 
         const worker = env.workerUrl.replace(/\/$/, "");
-        // Step 1 (AI image only): generate the shots, keep them on the clip, sign them for /render.
+        // Step 1 (AI image only): generate the shots as a background job (with the song / trend
+        // context, or exactly the edited /ai-plan proposal), keep them on the clip, sign them for /render.
         let ai: { urls: string[]; cost: number } | null = null;
         if (aiMode) {
-          const r = await fetch(`${worker}/ai-shots`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.workerToken}` },
-            body: JSON.stringify({ track_id: id, concept, words, idea, n: AI_SHOTS[aiMode], mode: aiMode }),
-            signal: AbortSignal.timeout(18 * 60 * 1000),
-          });
-          const shotsOut = (await r.json().catch(() => null)) as { cost_usd?: number; shots?: AiShot[]; detail?: string } | null;
-          if (!r.ok || !shotsOut?.shots?.length) throw new Error(`worker /ai-shots ${r.status}: ${shotsOut?.detail ?? "fără cadre"}`);
+          const shotsOut = await aiShotsJob(
+            aiBody({ trackId: id, title: t.title, artist: t.artist, analysis, seg, concept, mode: aiMode, idea, trend, plan, engine, refImages, cast }),
+            () => sb.rpc("set_clip_ai", { p_clip_id: clipId, p_phase: "shots" }),
+          );
           const shots = shotsOut.shots.map((x) => ({ storage_key: x.storage_key, ce_arata: x.ce_arata ?? null }));
           await sb.rpc("set_clip_ai", { p_clip_id: clipId, p_phase: "render", p_shots: shots });
-          const urls: string[] = [];
-          for (const x of shots) {
-            const { data } = await bucket.createSignedUrl(x.storage_key, 1800);
-            if (data?.signedUrl) urls.push(data.signedUrl);
-          }
+          const urls = await signAiShots(id, shots.map((x) => x.storage_key));
           if (!urls.length) throw new Error("cadrele AI lipsesc din stocare");
           ai = { urls, cost: Number(shotsOut.cost_usd ?? 0) };
         }

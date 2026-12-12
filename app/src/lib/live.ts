@@ -137,7 +137,7 @@ type ConceptRow = { id: string; segment_id: string; template: string; on_screen_
 
 export type RenderState = "none" | "rendering" | "done";
 export type WorkspaceView = Workspace & {
-  status: Track["status"]; owned: boolean; assetCount: number; released: boolean;
+  status: Track["status"]; owned: boolean; assetCount: number; released: boolean; artistName: string | null;
   rendering: number; rendered: number; conceptState: Record<string, RenderState>;
   /** clips still generating their AI shots (worker /ai-shots, minutes) */
   aiGenerating: number;
@@ -149,7 +149,7 @@ export type WorkspaceView = Workspace & {
 export async function getWorkspace(trackId: string): Promise<WorkspaceView | null> {
   const sb = await db();
   const [{ data: t, error }, { data: concepts }, { data: clips }, { data: auth }, { count: assetCount }] = await Promise.all([
-    sb.from("tracks").select("id,title,status,released,analysis,owner_id,updated_at,trends,trends_at,hook_edits").eq("id", trackId).maybeSingle(),
+    sb.from("tracks").select("id,title,artist,status,released,analysis,owner_id,updated_at,trends,trends_at,hook_edits").eq("id", trackId).maybeSingle(),
     sb.from("concepts").select("id,segment_id,template,on_screen_text,description,hashtags,trend").eq("track_id", trackId).order("id"),
     sb.from("clips").select("status,storage_key,concept_id,updated_at,ai_phase").eq("track_id", trackId),
     sb.auth.getUser(),
@@ -212,6 +212,7 @@ export async function getWorkspace(trackId: string): Promise<WorkspaceView | nul
     owned: Boolean(auth.user && t.owner_id === auth.user.id),
     released: Boolean(t.released),
     assetCount: assetCount ?? 0,
+    artistName: t.artist ?? null,
     rendering: rendering.length,
     aiGenerating: rendering.filter((c) => c.ai_phase === "shots").length,
     trends: (t.trends ?? null) as TrendsData | null,

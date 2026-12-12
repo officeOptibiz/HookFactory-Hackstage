@@ -8,6 +8,7 @@ Ieșire: JSON valid după contracts/schemas/concepts.schema.json
 """
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -43,14 +44,17 @@ LLM_SCHEMA = {
     }}},
 }
 
+_EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\uFE0F\u200D]")
+
 SYSTEM = """Ești social media strategist la un label muzical din România. Faci concepte de clipuri verticale 9:16 (TikTok, Reels, Shorts) pentru fragmente dintr-o piesă.
 Pentru FIECARE hook primit faci exact 3 concepte, câte unul pe fiecare template:
 - karaoke: versurile fragmentului apar pe ecran cuvânt cu cuvânt, peste un fundal; textul de pe ecran invită la cântat.
 - pov: un text „POV: ...” scurt, relatabil, care leagă emoția versurilor de o situație din viața reală.
 - beat_montage: montaj rapid cu imagini ale artistului tăiate pe beat; textul de pe ecran e scurt și puternic.
 Reguli:
-- on_screen_text: max 80 de caractere, în limba piesei, fără hashtag-uri. Poate avea un emoji.
-- description: caption-ul postării, max 300 de caractere, natural, fără clișee de marketing.
+- on_screen_text: scurt, max 60 de caractere și max 9 cuvinte, în limba piesei, cum ar scrie un om de 20 de ani pe TikTok: simplu, direct, cu litere mici dacă sună natural. FĂRĂ emoji, fără hashtag-uri, fără ghilimele, fără semnul exclamării multiplu. Fără clișee („vibe”, „atmosferă”, „piesa anului”, „nu te mai saturi”). Fără traduceri forțate din engleză: româna trebuie să sune ca vorbită.
+- description: caption-ul postat de artist pe contul lui, către fani (1-2 propoziții + CTA), max 300 de caractere, natural, fără emoji. NU e brief de producție: fără indicații de filmare sau montaj (acelea merg în creator_brief), fără clișee de marketing. Se încheie cu UN call-to-action scurt și concret, legat de concept (ex. „tu cu cine o asculți?”, „fă-ți POV-ul tău pe sunetul ăsta”, „cântă refrenul în duet”); nu „link în bio” și nu „dă follow”.
+- Cele 3 concepte ale aceluiași hook au texte diferite: nu repeta aceeași idee sau aceleași cuvinte. Nici între hook-uri nu folosi aceeași formulă de început (ex. nu toate karaoke-urile cu „cântă cu mine:”).
 - hashtags: 3-6, fiecare începe cu # și nu are spații; amestecă generale (#newmusic) cu specifice piesei/artistului.
 - creator_brief: 1-2 propoziții pentru creatori sau fani care vor să folosească sunetul (ce să filmeze), max 300 de caractere.
 - Folosește versurile și tipul fragmentului (refren / drop / strofă). Un drop cere ceva vizual și energic, o strofă ceva narativ, un refren ceva de cântat împreună.
@@ -102,6 +106,13 @@ def build_concepts(segments_doc, title=None, artist=None, lyrics=None):
         for h in data["hooks"]:
             if sorted(c["template"] for c in h["concepts"]) != sorted(TEMPLATES):
                 return f"{h['segment_id']}: trebuie exact 3 concepte, câte unul pe template-urile {TEMPLATES}."
+        for h in data["hooks"]:
+            for c in h["concepts"]:
+                t = c["on_screen_text"].strip()
+                if _EMOJI.search(t) or _EMOJI.search(c["description"]):
+                    return f"{h['segment_id']}/{c['template']}: fără emoji în on_screen_text și description. Trimite din nou tot."
+                if len(t) > 60 or len(t.split()) > 9:
+                    return f"{h['segment_id']}/{c['template']}: on_screen_text „{t}” e prea lung (max 60 de caractere, 9 cuvinte). Trimite din nou tot."
         out = to_contract(data)
         errors = [f"{'/'.join(map(str, e.absolute_path))}: {e.message}"
                   for e in jsonschema.Draft202012Validator(contract).iter_errors(out)]

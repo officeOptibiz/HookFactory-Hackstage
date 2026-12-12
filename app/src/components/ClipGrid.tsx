@@ -13,8 +13,19 @@ const STATUS: Record<string, { text: string; color: string }> = {
   DRAFT: { text: "eșuat", color: "var(--red)" },
 };
 
-/** 9:16 tiles; a rendered tile opens the clip in a player. */
-export function ClipGrid({ clips, narrow }: { clips: ClipTile[]; narrow?: boolean }) {
+/** 9:16 tiles; a rendered tile opens the clip in a player; a failed one can be deleted (owner). */
+export function ClipGrid({ clips, narrow, canDelete }: { clips: ClipTile[]; narrow?: boolean; canDelete?: boolean }) {
+  const router = useRouter();
+  const [gone, setGone] = useState<string[]>([]);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  async function remove(id: string) {
+    setDeleting(id);
+    const r = await fetch(`/api/clips/${id}`, { method: "DELETE" }).catch(() => null);
+    setDeleting(null);
+    if (r?.ok) { setGone((g) => [...g, id]); router.refresh(); }
+    else window.alert((await r?.json().catch(() => null))?.error ?? "Nu am putut șterge clipul");
+  }
+  clips = clips.filter((c) => !gone.includes(c.id));
   const playable = clips.filter((c) => c.video);
   const [open, setOpen] = useState<number | null>(null);
   const cur = open == null ? null : playable[open];
@@ -38,9 +49,10 @@ export function ClipGrid({ clips, narrow }: { clips: ClipTile[]; narrow?: boolea
         {clips.map((c) => {
           const st = STATUS[c.status] ?? { text: c.status, color: "var(--fg-4)" };
           const idx = c.video ? playable.indexOf(c) : -1;
+          const failed = c.status === "DRAFT" && !c.video;
           return (
+            <div key={c.id} style={{ position: "relative" }}>
             <button
-              key={c.id}
               type="button"
               className="clip-tile"
               disabled={!c.video}
@@ -75,6 +87,14 @@ export function ClipGrid({ clips, narrow }: { clips: ClipTile[]; narrow?: boolea
                 </span>
               </span>
             </button>
+            {failed && canDelete ? (
+              <button type="button" className="btn btn-sm" onClick={() => remove(c.id)} disabled={deleting === c.id}
+                aria-label={`Șterge clipul eșuat ${c.title}`} title="Șterge clipul eșuat"
+                style={{ position: "absolute", top: 34, right: 8, padding: "2px 8px", fontSize: 11, background: "#000c" }}>
+                {deleting === c.id ? "…" : "Șterge"}
+              </button>
+            ) : null}
+            </div>
           );
         })}
       </div>
