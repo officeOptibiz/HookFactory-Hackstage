@@ -259,8 +259,8 @@ ca să pară din același clip). Clipul primește eticheta „Conținut generat 
 **Reguli (în prompt + negative prompt):** fără text în imagine, fără fețe identificabile (oameni doar din spate / siluete / mâini),
 fără artistul sau persoane reale, fără voce. Clipurile cu AI nu pleacă automat prin Buffer.
 
-**Variabile:** `GEMINI_API_KEY` (Google AI Studio, cu facturare), `VEO_MODEL` (implicit: Veo Lite dacă e disponibil, apoi Fast — cele mai ieftine),
-`VEO_SECONDS` (6), `VEO_USD_PER_S` (estimare, 0.08), `VEO_MAX_SHOTS_PER_DAY` (30 — plafon de cost). Cadrele se păstrează în bucket la
+**Variabile:** `GEMINI_API_KEY` (Google AI Studio, cu facturare), `VEO_QUALITY` = `best` (implicit: cel mai nou Veo standard — calitate maximă, ~0,40 $/s ≈ 7 $ / clip cu 3 cadre) | `fast` (~0,15 $/s) | `lite` (~0,05 $/s),
+`VEO_MODEL` (forțează un model), `VEO_SECONDS` (6), `VEO_MAX_SHOTS_PER_DAY` (20 — plafon de cost). Per cerere: `"quality"` în `ai_visuals` / `/ai-shots`. Cadrele se păstrează în bucket la
 `ai/<track_id>/<hash>.mp4`: același prompt nu se plătește de două ori. `/health` arată `"veo": true|false`.
 
 **Variante:**
