@@ -1,0 +1,82 @@
+# Hook Factory — task-uri (sincronizare A / B)
+
+> **Cum folosim fișierul:** fiecare își bifează task-urile (`[x]`) și face commit pe `main` la sincronizările de 10 min (12, 14, 16, 18, 20, 22).
+> **A** = worker media / AI (`/worker`) · **B** = aplicație / orchestrare / securitate (`/app`, `/n8n`).
+> Ultima actualizare: sâmbătă 12 dec., ~15:00 (A).
+
+## Termene
+
+| Ora | Ce |
+|---|---|
+| **19:00** | **draft** — tag `draft-h10` pe `main`, flux cap-coadă pe piesa de demo |
+| 23:00 | fără funcții noi după ora asta, doar ce e planificat |
+| 05:00–08:30 | împreună: clipuri pre-generate, video de rezervă, pitch 4 min + variantă 60 s, 3 repetiții |
+| **08:30** | cod înghețat, tag final |
+| **09:30** | link trimis (repo + prototip + video); verificat din incognito |
+
+## Decizii de luat acum (A + B)
+
+- [ ] **Trenduri TikTok** (propunere A): top hashtag-uri / sunete pe România printr-un furnizor terț (Apify, date publice din TikTok Creative Center), salvate o dată pe zi + catalog de formate (POV, tranziție pe drop, lip-sync…) → AI-ul potrivește fiecare hook cu 2–3 trenduri, cu scor și explicație. Pitch: „în producție trecem pe API-ul oficial TikTok, aprobare în câteva săptămâni”. Cost ~câțiva $, ~1,5–2 h (A) + afișare în app (B). Contract: câmp nou opțional `trends` pe hook.
+- [ ] **Buffer și pagina de scurgeri au fost scoase din app** (commit `0310c37`). Erau pașii 7 și 8 din demo și diferențiatorul „watermark per destinatar”. Le readucem după draft, sau le scoatem și din pitch?
+- [ ] **AI Twin (HeyGen)**: îl facem? Cere cont HeyGen cu API (plătit) și **consimțământul artiștilor** (video de consimțământ). Fără el: avatar stoc + explicație pe scenă.
+- [ ] **Template nou „fragment din videoclip”**: modificare de contract (`template`). Merită, sau rămânem la 3 template-uri?
+- [ ] Juriul include **The Motans**, iar piesa de demo e a lor → de folosit în pitch (atenție la ton: e piesa lor, clipurile trebuie să arate bine).
+
+## Gata ✅
+
+- [x] Contracte, fixtures, structura repo (A+B)
+- [x] **A** — analiză: librosa + transcriere OpenAI (whisper-1 + gpt-4o-transcribe) + corectare versuri cu LLM; versurile oficiale au prioritate
+- [x] **A** — hook-uri pe tipuri (refren / drop / strofă), alese și explicate de LLM; câmp `kind` în contract
+- [x] **A** — 3 concepte / hook (karaoke, POV, montaj), JSON validat după schemă
+- [x] **A** — randare 9:16 cu subtitrări pe cuvânt, videoclipul oficial ca fundal sincronizat, fonturi incluse (Poppins / Anton)
+- [x] **A** — worker pe **Railway** (Docker), adresă fixă, Supabase Storage; Mac + `cloudflared` ca rezervă
+- [x] **B** — app Next.js: auth, încărcare în stocare privată, pagina piesei, randare prin worker, materiale artist, grilă de clipuri
+- [x] **B** — aprobare pe telefon prin magic link, jurnal de aprobări
+- [x] **A+B** — **flux cap-coadă verificat** pe „Din Trecut”: încărcare → analiză → 9 clipuri → aprobare de pe telefon
+- [x] Railway: `WORKER_URL` + `SUPABASE_SECRET_KEY` setate pe serviciul app
+
+## A — de făcut
+
+**Până la draft (19:00)**
+- [ ] Randare mai bună: cuvântul cântat cu „pop” + casetă, zoom pe beat la montaj, bară de progres, zone sigure TikTok/Reels, stil mai distinct pe template
+- [ ] Concepte mai bune: text de ecran scurt și natural în română, fără emoji, call-to-action în descriere
+- [ ] (dacă decidem) Trenduri TikTok: integrare Apify + catalog de formate + potrivire cu AI + `trends` în contract
+- [ ] Clipuri de demo pre-generate pe Railway, verificate cadru cu cadru
+- [ ] README: lista librăriilor și a tool-urilor AI, ce e generat de AI (pentru predare)
+- [ ] Tag `draft-h10` la 19:00 (cu B)
+
+**19:00–23:00**
+- [ ] Watermark audio per destinatar: `POST /watermark` + `POST /detect` (AudioSeal sau alternativă) — doar dacă B readuce pagina de detectare
+- [ ] Demucs (voce izolată) — merge pe Mac; pe Railway e greu (fără GPU), probabil rămâne opțional
+- [ ] (dacă decidem) endpoint pentru scriptul teaserului AI Twin (`POST /teaser-script`)
+
+**02:00–05:00**
+- [ ] Variații din CSV cu metrici simulate (spunem deschis că sunt simulate)
+- [ ] Fundaluri Veo 3 Fast (limită de cost în cod, ~$0.80 / fundal)
+
+## B — de făcut
+
+**Probleme găsite la testul de azi** (de la A)
+- [ ] Pagina de aprobare pe telefon: clipul 9:16 e afișat într-o casetă aproape pătrată → se vede doar mijlocul (textul de sus și versurile pot ieși din cadru). Caseta ar trebui să fie 9:16.
+- [ ] „Aprobări”: butonul „Link de aprobare pentru jurat” face linkul pentru piesa primului clip din coadă (coada amestecă piesele). Probabil rezolvat odată cu scoaterea demo-ului — de verificat.
+- [ ] De confirmat că migrarea `remove_demo` a șters și clipurile demo `clp_demo01–03` (nu au fișier video).
+
+**Din plan**
+- [ ] Afișare `kind` (Refren / Drop / Strofă) și `reason` pe hook; hook-ul pe forma de undă
+- [ ] QR spre pagina de aprobare (pentru jurat, la demo)
+- [ ] Eticheta AI și costul per clip afișate (scoase în `0310c37` — de decis dacă revin)
+- [ ] (dacă decidem) Buffer: clipul aprobat intră în coada contului de test
+- [ ] (dacă decidem) Pagina de detectare a scurgerilor (urci fișierul → afli destinatarul)
+- [ ] (dacă decidem) Afișare trenduri pe hook
+- [ ] (dacă decidem) Workflow n8n → HeyGen pentru AI Twin; export în `/n8n`
+- [ ] Pitch: 4 slide-uri + demo 60 s / 4 min, răspunsuri pentru întrebări (drepturi, cost, scalare, om vs. AI)
+
+## Infrastructură (de știut)
+
+| Ce | Unde |
+|---|---|
+| App | https://hookfactory-hackstage-production.up.railway.app (serviciul `HookFactory-Hackstage`, proiect Railway `bountiful-respect`) |
+| Worker | https://worker-production-cd6a757f.up.railway.app (serviciul `worker`, Bearer `WORKER_TOKEN`) — detalii în [`worker/README.md`](worker/README.md) |
+| Stocare | Supabase Storage, bucket privat `hookfactory-private` (`tracks/ assets/ clips/ previews/`) |
+| Rezervă worker | Mac A + `cloudflared` → se schimbă doar `WORKER_URL` |
+| Secrete | doar în `.env` (local) și în Railway → Variables; niciodată în repo sau în chat |
