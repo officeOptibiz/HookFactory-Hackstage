@@ -343,6 +343,26 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
  * (or the one continuous take). The English prompts are what the video model gets: editable; a shot can
  * be removed. "Generează" sends exactly this.
  */
+/** Copies a prompt for generating by hand in a browser tool (e.g. Dreamina), without API cost. */
+function CopyBtn({ text, label = "Copiază promptul" }: { text: string; label?: string }) {
+  const [ok, setOk] = useState(false);
+  return (
+    <button type="button" className="btn btn-sm" onClick={async () => {
+      try { await navigator.clipboard.writeText(text); setOk(true); setTimeout(() => setOk(false), 1500); } catch { /* clipboard blocked */ }
+    }}>{ok ? "Copiat ✓" : label}</button>
+  );
+}
+
+/** The two halves of the sequence as one prompt; the shared style tail is kept once. */
+function oneTake(a: string, b: string, secs: number) {
+  let k = 0;
+  while (k < Math.min(a.length, b.length) && a[a.length - 1 - k] === b[b.length - 1 - k]) k++;
+  const tail = k > 20 ? a.slice(a.length - k) : "";
+  const head = tail ? a.slice(0, a.length - k) : a;
+  const cont = tail ? b.slice(0, b.length - k) : b;
+  return `${head.trim()} Then, in the same continuous take without any cut: ${cont.trim()} ${tail.trim()} Vertical 9:16, ${secs} seconds.`.replace(/\s+/g, " ").trim();
+}
+
 function AiProposal({ plan, setPlan, busy, canLoad, onLoad }: {
   plan: Plan | null; setPlan: (p: Plan | null) => void; busy: boolean; canLoad: boolean; onLoad: () => void;
 }) {
@@ -379,6 +399,10 @@ function AiProposal({ plan, setPlan, busy, canLoad, onLoad }: {
       {plan.secventa ? (
         <div className="stack-sm" style={{ gap: 8 }}>
           <div style={{ fontSize: 13 }}><span className="c-muted">Plan-secvență ({plan.secventa.secunde.filter(Boolean).join(" s + ")} s, fără tăieturi): </span>{plan.secventa.ce_arata}</div>
+          <div className="row" style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            <CopyBtn label="Copiază promptul întreg (o filmare)" text={oneTake(plan.secventa.inceput, plan.secventa.continuare, plan.secventa.secunde.reduce((a, b) => a + b, 0))} />
+            <span className="c-muted" style={{ fontSize: 12 }}>pentru generare manuală (ex. Dreamina / Seedance), fără cost API</span>
+          </div>
           <label className="stack-sm" style={{ gap: 4, fontSize: 12 }}><span className="c-muted">Prima parte (prompt pentru modelul video, în engleză)</span>
             <textarea style={area} value={plan.secventa.inceput} onChange={(e) => setPlan({ ...plan, secventa: { ...plan.secventa!, inceput: e.target.value } })} /></label>
           <label className="stack-sm" style={{ gap: 4, fontSize: 12 }}><span className="c-muted">Continuarea (aceeași filmare, fără tăietură)</span>
@@ -393,6 +417,7 @@ function AiProposal({ plan, setPlan, busy, canLoad, onLoad }: {
                 <button type="button" className="btn btn-sm" disabled={(plan.cadre?.length ?? 0) <= 1}
                   onClick={() => setPlan({ ...plan, cadre: plan.cadre!.filter((_, j) => j !== k), cost_estimat_usd: plan.cost_estimat_usd && plan.cadre ? +(plan.cost_estimat_usd * (plan.cadre.length - 1) / plan.cadre.length).toFixed(2) : plan.cost_estimat_usd })}>Scoate</button>
               </div>
+              <div className="row" style={{ gap: 6 }}><CopyBtn text={`${c.prompt} Vertical 9:16.`} /></div>
               <details><summary className="c-muted" style={{ cursor: "pointer", fontSize: 12 }}>Modifică promptul (engleză)</summary>
                 <textarea style={area} value={c.prompt} onChange={(e) => setPlan({ ...plan, cadre: plan.cadre!.map((x, j) => (j === k ? { ...x, prompt: e.target.value } : x)) })} />
               </details>
@@ -402,6 +427,9 @@ function AiProposal({ plan, setPlan, busy, canLoad, onLoad }: {
       )}
       <div className="c-muted" style={{ fontSize: 12 }}>
         Cost estimat {money(plan.cost_estimat_usd ?? 0)}{plan.minute_estimate?.length ? ` · ${plan.minute_estimate[0]}–${plan.minute_estimate[1]} min` : ""} · se generează exact ce vezi aici.
+      </div>
+      <div className="c-muted" style={{ fontSize: 12, lineHeight: 1.5 }}>
+        Fără cost API: copiază promptul, generează video-ul în browser (ex. Dreamina), încarcă-l la „Materiale” și randează cu „Videoclip” — aplicația pune piesa, versurile și stilul peste el.
       </div>
     </div>
   );
