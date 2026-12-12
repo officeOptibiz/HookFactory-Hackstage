@@ -79,6 +79,9 @@
 - [x] **A**: `POST /watermark` + `POST /detect` (watermark audio per destinatar, rezistă la MP3/AAC și fragmente de 10–15 s). Detalii în `worker/README.md`.
 - [ ] **B**: pagina Scurgeri pe date reale: buton „Trimite preview” (destinatar) → `/watermark` → rând în `watermarks` + link semnat; upload fișier găsit → `/detect` cu `candidates` = toate `message_bits` ale piesei → arată destinatarul.
 
+- [x] **A**: clipurile de demo pre-generate + kitul de test pentru scurgeri, în bucket (lista în `worker/README.md` → „Materiale de demo”). README-ul principal: lista completă de tool-uri AI, librării, licențe.
+- [ ] **B**: pentru pasul 8 din demo, rândurile din `watermarks` pentru cele 3 preview-uri de test (valorile sunt în `worker/README.md`), ca pagina Scurgeri să arate destinatarul.
+
 **Din plan**
 - [ ] Afișare `kind` (Refren / Drop / Strofă) și `reason` pe hook; hook-ul pe forma de undă
 - [ ] QR spre pagina de aprobare (pentru jurat, la demo)
