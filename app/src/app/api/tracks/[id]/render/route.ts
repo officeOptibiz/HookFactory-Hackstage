@@ -2,6 +2,7 @@ import { after, NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
 import { dataMode, env } from "@/lib/env";
 import { handle, HttpError } from "@/lib/http";
+import { STALE_RENDER_MS } from "@/lib/live";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 900;
@@ -35,6 +36,14 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   if (!t || t.owner_id !== user.id) throw new HttpError(404, "track not found");
   if (t.status !== "ANALYZED") throw new HttpError(409, "track is not analyzed yet");
   const analysis = (t.analysis ?? {}) as Analysis;
+
+  // One render queue per track at a time. Clips left in RENDERING by an interrupted
+  // queue (app restart) are closed as failed so they stop blocking.
+  const { data: open } = await sb.from("clips").select("id,updated_at").eq("track_id", id).eq("status", "RENDERING");
+  const cutoff = Date.now() - STALE_RENDER_MS;
+  const stale = (open ?? []).filter((c) => new Date(c.updated_at).getTime() < cutoff);
+  for (const c of stale) await sb.rpc("finish_render", { p_clip_id: c.id, p_ok: false, p_error: "render interrupted (timeout)" });
+  if ((open?.length ?? 0) > stale.length) throw new HttpError(409, "o randare e deja în curs pentru piesa asta");
 
   let q = sb.from("concepts").select("id,segment_id,template,on_screen_text,description,hashtags,creator_brief").eq("track_id", id).order("id");
   if (Array.isArray(body.concept_ids) && body.concept_ids.length) q = q.in("id", body.concept_ids.filter((x) => typeof x === "string"));
