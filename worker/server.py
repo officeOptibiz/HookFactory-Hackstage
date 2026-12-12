@@ -201,6 +201,46 @@ def render_endpoint(req: RenderRequest):
     }
 
 
+class ReviseRequest(RenderRequest):
+    """Ca /render, plus comentariul. `clip_id` e id-ul clipului NOU (versiunea revizuită);
+    `segment`, `concept`, `style` sunt cele ale clipului comentat. `track_words` (toate cuvintele piesei,
+    din analiză) e opțional: fără el, tăietura se poate doar scurta, nu și lungi."""
+    feedback: str = Field(min_length=2, max_length=1000)
+    revision_of: Optional[str] = None
+    track_words: Optional[list[Word]] = None
+    track_duration_s: Optional[float] = None
+
+
+@app.post("/revise", dependencies=[Depends(auth)])
+def revise_endpoint(req: ReviseRequest):
+    """Comentariu → modificări (AI, din opțiuni fixe) → randare nouă. Întoarce {clip, revision}.
+    Dacă nimic din comentariu nu se poate aplica: clip = null și revision.changed = false (fără randare)."""
+    import revise as reviser
+    seg = req.segment.model_dump()
+    try:
+        plan, concept, style, new_seg = reviser.revise(
+            req.feedback, req.concept, req.style, seg,
+            [w.model_dump() for w in req.track_words] if req.track_words else None, req.track_duration_s)
+    except RuntimeError as e:
+        raise HTTPException(502, f"interpretarea comentariului a eșuat: {e}") from None
+    did_change = reviser.changed(req.concept, req.style, seg, concept, style, new_seg)
+    revision = {
+        "revision_of": req.revision_of, "feedback": req.feedback, "summary": plan["rezumat"],
+        "changed": did_change, "unsupported": plan["nu_se_poate"],
+        "concept": concept, "style": style,
+        "segment": {"id": new_seg["id"], "start_s": new_seg["start_s"], "end_s": new_seg["end_s"]},
+    }
+    if not did_change:
+        return {"clip": None, "revision": revision}
+    render_req = RenderRequest(
+        clip_id=req.clip_id, track_id=req.track_id, audio_url=req.audio_url,
+        segment=RenderSegment(**{**new_seg, "beats_s": seg.get("beats_s")}), concept=concept,
+        asset_urls=req.asset_urls, subtitles=req.subtitles, style=style or None)
+    clip = render_endpoint(render_req)
+    print(f"revise {req.revision_of} -> {req.clip_id}: {plan['rezumat']}", flush=True)
+    return {"clip": clip, "revision": revision}
+
+
 @app.get("/files/{key:path}", dependencies=[Depends(auth)])
 def get_file(key: str):
     """Doar pentru stocarea locală (fără bucket): descarcă un clip după storage_key."""
