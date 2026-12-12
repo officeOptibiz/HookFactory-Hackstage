@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { relativeRedirect } from "@/lib/redirect";
 import { supabaseServer } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -12,12 +12,12 @@ export async function GET(req: Request) {
     const sb = await supabaseServer();
     const { error } = await sb.auth.exchangeCodeForSession(code);
     if (!error) {
-      const res = NextResponse.redirect(new URL(next, url.origin));
+      const res = relativeRedirect(next);
       res.cookies.set("hf_seen", String(Date.now()), { path: "/", sameSite: "lax", maxAge: 60 * 60 * 24 * 30 });
       return res;
     }
   }
-  return NextResponse.redirect(new URL("/?auth=error#login", url.origin));
+  return relativeRedirect("/?auth=error#login");
 }
 
 // Only same-site paths, never an open redirect.

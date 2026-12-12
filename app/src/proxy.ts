@@ -1,4 +1,5 @@
 import { createServerClient } from "@supabase/ssr";
+import { relativeRedirect } from "./lib/redirect";
 import { NextResponse, type NextRequest } from "next/server";
 
 // App screens that need a signed-in user. Landing, /a/:token (magic link), /auth and /api/health stay public.
@@ -35,7 +36,7 @@ export async function proxy(req: NextRequest) {
   });
   // Carries the refreshed / cleared Supabase cookies over to a redirect.
   const redirect = (to: URL) => {
-    const r = NextResponse.redirect(to);
+    const r = relativeRedirect(to);
     for (const c of pending) r.cookies.set(c.name, c.value, c.options);
     return r;
   };
