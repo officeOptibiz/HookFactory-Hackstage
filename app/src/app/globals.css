@@ -276,7 +276,7 @@ h1, h2, h3 { margin: 0; }
   .approve-layout { grid-template-columns: 1fr; }
   .approve-preview, .approve-details { grid-column: auto; grid-row: auto; }
   .approve-preview { max-width: 360px; width: 100%; margin: 0 auto; }
-  .queue { display: flex; overflow-x: auto; gap: 8px; scroll-snap-type: x mandatory; padding-bottom: 4px; }
+  .queue { display: flex; flex-direction: row; overflow-x: auto; gap: 8px; scroll-snap-type: x mandatory; padding-bottom: 4px; }
   .queue .queue-item { flex: 0 0 240px; scroll-snap-align: start; }
 }
 
