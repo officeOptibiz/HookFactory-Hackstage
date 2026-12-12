@@ -197,7 +197,7 @@ tăieri (fragmente de 10–15 s), mono, schimbări de volum și EQ. Fără `WATE
 ```json
 { "track_id": "trk_1", "audio_url": "<signed url>", "recipient": "jurat-1" }
 ```
-→ `{ "watermark_id": "wm_ab12cd34", "track_id": "trk_1", "recipient": "jurat-1", "message_bits": "0011111100001110", "storage_key": "watermarked/trk_1/wm_ab12cd34.mp3" }`
+→ `{ "watermark_id": "wm_ab12cd34", "track_id": "trk_1", "recipient": "jurat-1", "message_bits": "0011111100001110", "storage_key": "previews/trk_1/wm_ab12cd34.mp3" }`
 Aplicația inserează rândul în `watermarks` (id, track_id, recipient, message_bits, storage_key) și dă destinatarului un link semnat
 spre `storage_key`. Opțional se pot trimite `message_bits` / `watermark_id` proprii (la coliziune pe `message_bits UNIQUE`, se reapelează).
 
@@ -206,3 +206,14 @@ spre `storage_key`. Opțional se pot trimite `message_bits` / `watermark_id` pro
 - `candidates` (opțional, **recomandat**): `message_bits` cunoscute, separate prin virgulă — de ex. toate din `watermarks` pentru piesa respectivă.
 → `{ "detected": true, "confidence": 0.87, "message_bits": "0011111100001110", ... }` → aplicația caută `message_bits` în `watermarks` și arată destinatarul.
 `detected: false` → fișierul nu are watermark-ul nostru (sau e prea scurt / prea distorsionat).
+
+## Materiale de demo pre-generate (bucket `hookfactory-private`)
+
+| Cheie | Ce e |
+|---|---|
+| `demo/din-trecut/piesa.mp3`, `demo/din-trecut/videoclip.mp4` | piesa și videoclipul de demo |
+| `demo/din-trecut/clips/con_<hook>_<n>.mp4` | cele 9 clipuri (3 hook-uri × karaoke / POV / montaj), randate cu codul final — rezervă dacă randarea live pică |
+| `previews/trk_railwaytest/wm_*.mp3` | 3 preview-uri cu watermark (făcute pe Railway, cu cheia de acolo): `jurat-1` 0000011011111011, `studio-mix` 0111110001000011, `radio-promo` 0110000111011101 |
+| `demo/din-trecut/fisier_scurs_test.m4a` | 15 s din preview-ul `studio-mix`, re-encodat AAC → `/detect` trebuie să arate **studio-mix** (verificat: încredere 0.96) |
+
+Copii locale (negitate): `worker/out/demo/` (+ `leak_kit.json` cu maparea).

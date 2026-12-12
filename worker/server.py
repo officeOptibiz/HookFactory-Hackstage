@@ -266,7 +266,7 @@ def watermark_endpoint(req: WatermarkRequest):
             wm.embed(audio, out, bits)
         except Exception as e:  # noqa: BLE001
             raise HTTPException(500, f"watermark eșuat: {str(e)[-300:]}") from None
-        key = storage.put(out, f"watermarked/{req.track_id}/{wid}.mp3")
+        key = storage.put(out, f"previews/{req.track_id}/{wid}.mp3")
         print(f"watermark {wid} ({req.recipient}): {int((time.perf_counter() - t0) * 1000)} ms", flush=True)
     finally:
         shutil.rmtree(work, ignore_errors=True)
