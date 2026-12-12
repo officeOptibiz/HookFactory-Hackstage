@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { QrCode, QrOverlay } from "./QrCode";
 
 /**
  * Creates an expiring magic link for a track (POST /api/magic-links) and shows it
@@ -14,6 +15,7 @@ export function ShareLink({ trackId, label = "Trimite spre aprobare", className 
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [big, setBig] = useState(false);
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
@@ -53,11 +55,19 @@ export function ShareLink({ trackId, label = "Trimite spre aprobare", className 
         </form>
       ) : (
         <>
-          <div style={{ fontSize: 13, color: "var(--fg-3)" }}>Link pentru <b>{recipient}</b> · expiră la <span className="mono c-accent">{expires}</span>. Îl vezi o singură dată.</div>
+          <div style={{ fontSize: 13, color: "var(--fg-3)" }}>Link pentru <b>{recipient}</b> · expiră la <span className="mono c-accent">{expires}</span>. Îl vezi o singură dată (link + QR).</div>
+          <div className="row" style={{ gap: 12, alignItems: "center" }}>
+            <button type="button" onClick={() => setBig(true)} title="Arată QR pe tot ecranul" style={{ padding: 0, border: 0, background: "none", cursor: "zoom-in" }}>
+              <QrCode value={url} size={132} label={`Cod QR pentru link-ul lui ${recipient}`} />
+            </button>
+            <div style={{ fontSize: 12, color: "var(--fg-4)", lineHeight: 1.45 }}>Juratul scanează codul cu telefonul și ajunge direct la aprobare. Click pe cod = ecran complet.</div>
+          </div>
+          {big ? <QrOverlay value={url} title={`Scanează ca să aprobi · ${recipient}`} sub={`Link valabil până la ${expires}`} onClose={() => setBig(false)} /> : null}
           <input className="input mono" readOnly value={url} onFocus={(e) => e.currentTarget.select()} style={{ fontSize: 12 }} aria-label="Link de aprobare" />
           <div className="row" style={{ gap: 8 }}>
             <button type="button" className="btn btn-sm btn-primary" style={{ flex: 1 }} onClick={async () => { await navigator.clipboard.writeText(url); setCopied(true); }}>{copied ? "Copiat" : "Copiază"}</button>
-            <button type="button" className="btn btn-sm" onClick={() => { setUrl(null); setRecipient(""); setCopied(false); setOpen(false); }}>Gata</button>
+            <button type="button" className="btn btn-sm" onClick={() => setBig(true)}>QR mare</button>
+            <button type="button" className="btn btn-sm" onClick={() => { setUrl(null); setRecipient(""); setCopied(false); setBig(false); setOpen(false); }}>Gata</button>
           </div>
         </>
       )}
