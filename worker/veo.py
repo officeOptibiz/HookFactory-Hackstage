@@ -6,7 +6,7 @@ Reguli: fără text în imagine, fără fețe identificabile / persoane reale / 
 primește eticheta „Generat cu AI” și `ai_generated_background: true` (nu pleacă automat prin Buffer).
 
 Variabile: GEMINI_API_KEY (sau GOOGLE_API_KEY), VEO_MODEL (implicit: primul model Veo „fast/lite” disponibil),
-VEO_SECONDS (implicit 6), VEO_USD_PER_S (estimare de cost, implicit 0.15), VEO_MAX_SHOTS_PER_DAY (implicit 30).
+VEO_SECONDS (implicit 6), VEO_USD_PER_S (estimare de cost, implicit 0.08), VEO_MAX_SHOTS_PER_DAY (implicit 30).
 
 Test:  python veo.py "stradă goală la apus, filmată din mers"  → tmp/veo_test.mp4
 """
@@ -22,7 +22,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 STATE = HERE / "tmp" / "veo_usage.json"
 SECONDS = int(os.getenv("VEO_SECONDS", "6"))
-USD_PER_S = float(os.getenv("VEO_USD_PER_S", "0.15"))
+USD_PER_S = float(os.getenv("VEO_USD_PER_S", "0.08"))
 MAX_PER_DAY = int(os.getenv("VEO_MAX_SHOTS_PER_DAY", "30"))
 NEGATIVE = ("text, letters, captions, subtitles, watermark, logo, identifiable face, celebrity, close-up of a face, "
             "deformed hands, distorted bodies, cartoon")
@@ -47,7 +47,7 @@ _model_cache = None
 
 
 def model():
-    """VEO_MODEL sau primul model Veo disponibil pentru cheie (preferă fast / lite = mai ieftin și mai rapid)."""
+    """VEO_MODEL sau primul model Veo disponibil pentru cheie (preferă lite, apoi fast = mai ieftine)."""
     global _model_cache
     if os.getenv("VEO_MODEL"):
         return os.environ["VEO_MODEL"]
@@ -56,7 +56,8 @@ def model():
     names = [m.name.split("/")[-1] for m in _client().models.list() if "veo" in m.name.lower()]
     if not names:
         raise RuntimeError("cheia Google nu are acces la niciun model Veo")
-    rank = lambda n: (("fast" not in n and "lite" not in n), "preview" in n, -len(n))  # noqa: E731
+    # cel mai ieftin întâi: lite (~0.05 $/s) → fast → restul; versiunile stabile înaintea celor „preview”
+    rank = lambda n: (0 if "lite" in n else 1 if "fast" in n else 2, "preview" in n, -len(n))  # noqa: E731
     _model_cache = sorted(names, key=rank)[0]
     return _model_cache
 
