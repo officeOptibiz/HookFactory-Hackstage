@@ -1,3 +1,4 @@
+import { DeleteFailedClips } from "./DeleteFailedClips";
 import type { Metadata } from "next";
 import { Icon, REDO_PATH, SEND_PATH, SPARK_PATH } from "@/components/Icon";
 import Link from "next/link";
@@ -97,10 +98,13 @@ export default async function WorkspacePage({ params }: Props) {
             <h2 className="h2">Clipuri randate</h2>
             <span className="row" style={{ gap: 12 }}>
               <span className="sub">{ws.rendered} gata{ws.rendering ? ` · ${ws.rendering} în randare` : ""}{ws.aiGenerating ? ` · se generează cadrele AI pentru ${ws.aiGenerating}…` : ""}</span>
+              {ws.owned && clips.some((c) => c.status === "DRAFT" && !c.video) ? (
+                <DeleteFailedClips trackId={ws.trackId} count={clips.filter((c) => c.status === "DRAFT" && !c.video).length} />
+              ) : null}
               <Link href={`/clips/${ws.trackId}`} className="btn btn-sm">Vezi toate</Link>
             </span>
           </div>
-          <ClipGrid clips={clips.slice(0, 9)} narrow />
+          <ClipGrid clips={clips.slice(0, 9)} narrow canDelete={ws.owned} />
         </section>
       ) : null}
 
