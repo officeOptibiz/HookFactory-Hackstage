@@ -82,7 +82,7 @@ def health():
         "separate": os.getenv("SEPARATE_PROVIDER", "none"),
         "llm": llm_provider(),
         "storage": storage.check(),
-        "video_encoder": renderer.video_encoder(),
+        "video_encoder": renderer.video_encoder(), "cpus": os.cpu_count(),
     }}
 
 

@@ -1,0 +1,15 @@
+# Folosit de BuildKit pentru worker/Dockerfile (contextul e rădăcina repo-ului)
+*
+!contracts/
+!worker/
+worker/venv/
+worker/tmp/
+worker/media/
+worker/out/
+worker/assets/
+worker/**/__pycache__/
+worker/*.mp3
+worker/*.wav
+worker/*.mp4
+worker/segments.json
+worker/concepts.json

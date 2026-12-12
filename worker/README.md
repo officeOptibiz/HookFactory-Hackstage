@@ -74,7 +74,7 @@ Ce s-a schimbat față de documentul „Hook Factory @ HACKSTAGE — plan și de
 | Fundal | poze / Veo | **videoclipul oficial, sincronizat**: dacă video-ul are aceeași durată ca piesa, se iau exact cadrele de sub hook | |
 | Stocare | R2 sau Supabase | **Supabase Storage prin S3** (path-style), `clips/<track_id>/<clip_id>.mp4` | B a ales Supabase |
 | n8n | orchestrează tot fluxul | aplicația **cheamă worker-ul direct**; n8n rămâne pentru HeyGen (vezi mai jos) | mai puține piese mobile |
-| Unde rulează worker-ul | Mac + tunel, Railway ca rezervă | **acum**: Mac + `cloudflared`; **în lucru**: serviciu Docker pe Railway, apelat prin rețeaua internă | adresa tunelului se schimbă la fiecare repornire |
+| Unde rulează worker-ul | Mac + tunel, Railway ca rezervă | **serviciu Docker pe Railway** (adresă fixă); Mac + `cloudflared` rămâne rezervă | adresa tunelului se schimbă la fiecare repornire; Railway merge și cu laptopul închis |
 
 Cost per piesă (OpenAI): transcriere + corectare + hook-uri + concepte ≈ câțiva cenți. Randarea e locală, deci `cost_usd = 0`.
 
@@ -117,3 +117,13 @@ Cost per piesă (OpenAI): transcriere + corectare + hook-uri + concepte ≈ câ�
   - **consimțământul artiștilor**: HeyGen cere pentru Digital Twin un video de consimțământ înregistrat chiar de persoana respectivă. Fără el, în demo folosim un avatar stoc și spunem pe scenă că devine twin-ul artistului doar cu acordul lui;
   - clipurile AI Twin au `ai_generated_background = true` (sau un câmp nou), primesc **eticheta AI** și **nu se trimit prin Buffer** (regula din contract: eticheta AI nu se poate seta prin API);
   - cont HeyGen cu acces la API (plan plătit).
+
+## Worker pe Railway (12 dec., 14:00)
+
+- Serviciul **`worker`** din proiectul Railway `bountiful-respect`, construit din `worker/Dockerfile` (contextul e rădăcina repo-ului; variabila `RAILWAY_DOCKERFILE_PATH=worker/Dockerfile`).
+- Adresa: `https://worker-production-cd6a757f.up.railway.app` (fixă). În serviciul app: `WORKER_URL` = adresa asta, `WORKER_TOKEN` = același ca la worker.
+- Variabile worker: `OPENAI_API_KEY`, `WORKER_TOKEN`, `S3_*`, `TRANSCRIBE_PROVIDER=openai`, `VIDEO_ENCODER=libx264`, `X264_PRESET=ultrafast`, `PORT=8000`.
+- Deploy nou din Mac: `railway up --service worker --detach` (din rădăcina repo-ului). Log-uri: `railway logs --service worker`.
+- Timpi măsurați: `/analyze` ~90 s pe o piesă nouă, `/render` ~12 s randare (+ descărcarea asset-urilor).
+- Fonturile sunt în `worker/fonts/` (Poppins, Anton; licență OFL), deci clipurile arată la fel pe Mac și pe Railway.
+- Rezervă: worker-ul de pe Mac + `cloudflared` (secțiunea de mai sus) — se schimbă doar `WORKER_URL`.
