@@ -33,7 +33,9 @@ export const GET = handle(async (_req: Request, ctx: Ctx) => {
   if (job.status === "done" && job.result?.video_key) {
     const key = job.result.video_key;
     if (!key.startsWith(`${user.id}/campaigns/${id}/output/`)) throw new HttpError(500, "unexpected output key");
-    await sb.from("campaign_assets").upsert({ campaign_id: id, owner_id: user.id, kind: "output", storage_key: key }, { onConflict: "storage_key", ignoreDuplicates: true });
+    // intră în coada de aprobare (PENDING_APPROVAL, auditat), ca un clip randat
+    const { error: subErr } = await sb.rpc("submit_campaign_video", { p_campaign_id: id, p_storage_key: key });
+    if (subErr) throw subErr;
     const next = { ...result, finished_at: new Date().toISOString(), request_id: job.result.request_id, model: job.result.model, elapsed_s: job.result.elapsed_s };
     await sb.from("campaigns").update({ status: "READY", result: next }).eq("id", id);
     const { data: s } = await sb.storage.from(CAMPAIGN_BUCKET).createSignedUrl(key, 3600);

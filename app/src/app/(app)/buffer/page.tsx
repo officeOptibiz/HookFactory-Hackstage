@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { ExampleBanner, PageHead } from "@/components/ui";
 import { bufferConfigured, listChannels, listPosts, type BufferChannel, type BufferPost } from "@/lib/buffer";
+import { getCampaignPublish } from "@/lib/campaign-review";
 import { getPublishClips } from "@/lib/data";
 import { variations } from "@/lib/placeholder";
 import { PublishPanel } from "./PublishPanel";
@@ -22,7 +23,7 @@ const POST_STATE: Record<string, { t: string; c: string }> = {
 };
 
 export default async function BufferPage() {
-  const clips = await getPublishClips();
+  const [clips, campaignVideos] = await Promise.all([getPublishClips(), getCampaignPublish()]);
   let channels: BufferChannel[] = [];
   let posts: BufferPost[] = [];
   let bufferError: string | null = null;
@@ -37,8 +38,14 @@ export default async function BufferPage() {
   }
 
   // Our clip for each Buffer post (thumbnail + title).
-  const byPost = new Map(clips.flatMap((c) => (c.bufferPostId ?? "").split(",").filter(Boolean).map((id) => [id, c] as const)));
-  const toSend = clips.filter((c) => c.status === "APPROVED" && c.owned && c.video);
+  // Campaign videos look like clips here: title = campaign, "track" = artist × brand.
+  const cmpTiles = campaignVideos.map((v) => ({
+    id: v.assetId, status: v.status, title: v.campaign, track: [v.artist, v.brand].filter((x) => x && x !== "—").join(" × ") || "campanie",
+    overlay: v.product, bg: "#1A2230", video: v.video ?? undefined, duration: v.duration, bufferPostId: v.bufferPostId,
+    defaultText: v.defaultText, defaultTags: "", defaultYtTitle: v.defaultYtTitle, ai: false, campaign: true, owned: true,
+  }));
+  const byPost = new Map([...clips, ...cmpTiles].flatMap((c) => (c.bufferPostId ?? "").split(",").filter(Boolean).map((id) => [id, c] as const)));
+  const toSend = [...clips.filter((c) => c.status === "APPROVED" && c.owned && c.video), ...cmpTiles.filter((c) => c.status === "APPROVED" && c.video)];
 
   // Next 7 days, Bucharest time.
   const today = new Date();
@@ -73,12 +80,12 @@ export default async function BufferPage() {
       <section className="card stack" style={{ gap: 12 }} aria-label="De trimis în Buffer">
         <div className="row-between">
           <h2 className="h3">Aprobate, de trimis</h2>
-          <span className="sub">{toSend.length} clipuri</span>
+          <span className="sub">{toSend.length} clipuri și video-uri de campanie</span>
         </div>
         {channels.length || bufferError ? null : <div className="c-muted" style={{ fontSize: 13 }}>Niciun canal conectat în Buffer.</div>}
         <PublishPanel
           channels={channels.map((c) => ({ id: c.id, name: c.name, service: c.service, isDisconnected: c.isDisconnected }))}
-          clips={channels.length ? toSend.map((c) => ({ id: c.id, title: c.title, track: c.track, overlay: c.overlay, bg: c.bg, video: c.video, duration: c.duration, defaultText: c.defaultText, defaultTags: c.defaultTags, defaultYtTitle: c.defaultYtTitle, ai: c.ai })) : []}
+          clips={channels.length ? toSend.map((c) => ({ id: c.id, title: c.title, track: c.track, overlay: c.overlay, bg: c.bg, video: c.video, duration: c.duration, defaultText: c.defaultText, defaultTags: c.defaultTags, defaultYtTitle: c.defaultYtTitle, ai: c.ai, campaign: "campaign" in c ? c.campaign : false })) : []}
         />
       </section>
 
@@ -138,7 +145,7 @@ export default async function BufferPage() {
           <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13, color: "#B4B4BE", lineHeight: 1.6 }}>
             <li>Doar clipuri APPROVED intră în coadă; după trimitere trec în SCHEDULED (în jurnal).</li>
             <li>Buffer primește un link temporar (10 min) doar către clip, niciodată către piesă.</li>
-            <li>Prin Buffer trimitem doar clipuri din template-uri, fără conținut realist generat.</li>
+            <li>Clipurile din template-uri pleacă pe toate canalele; video-urile de campanie (generate cu AI) doar pe YouTube / Instagram, cu eticheta „generat cu AI”.</li>
           </ul>
         </div>
       </section>

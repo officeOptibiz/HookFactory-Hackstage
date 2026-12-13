@@ -405,10 +405,14 @@ const hms = (iso: string) => new Date(iso).toLocaleTimeString("ro-RO", { hour12:
 
 export async function getJournal() {
   const sb = await db();
-  const [{ data: logs, error }, { data: links }] = await Promise.all([
+  const [{ data: logs, error }, { data: links }, { data: cmpLogs }, { data: cmpLinks }] = await Promise.all([
     sb.from("approval_log").select("id,actor,action,comment,ip,created_at,from_status,to_status,clips(template,segment_id,tracks(title,analysis))").order("created_at", { ascending: false }).limit(200),
     sb.from("magic_links").select("recipient,created_at,expires_at,revoked_at,tracks(title)").order("created_at", { ascending: false }).limit(100),
+    sb.from("campaign_approval_log").select("id,actor,action,comment,ip,created_at,from_status,to_status,campaigns(name)").order("created_at", { ascending: false }).limit(200),
+    sb.from("campaign_magic_links").select("recipient,created_at,expires_at,revoked_at,campaigns(name)").order("created_at", { ascending: false }).limit(100),
   ]);
+  type CmpLog = Omit<LogRow, "clips"> & { campaigns: { name: string } | null };
+  type CmpLink = Omit<LinkRow, "tracks"> & { campaigns: { name: string } | null };
   if (error) throw error;
 
   const entries: (JournalRow & { at: string })[] = [
@@ -435,6 +439,35 @@ export async function getJournal() {
         device: [byLink ? "magic link" : "web", l.ip].filter(Boolean).join(" · ") + (l.comment ? ` · „${l.comment}”` : ""),
       };
     }),
+    ...((cmpLogs ?? []) as unknown as CmpLog[]).map((l) => {
+      const a = l.actor === "worker" ? { action: "VIDEO GENERAT", tone: "pill-cyan" } : LOG_ACTION[l.action] ?? { action: l.action, tone: "pill-grey" };
+      const system = l.actor === "worker";
+      const byLink = !system && !l.actor.includes("@");
+      return {
+        at: l.created_at,
+        time: hms(l.created_at),
+        who: l.actor,
+        role: system ? "worker" : byLink ? "magic link" : "cont",
+        action: a.action,
+        tone: a.tone,
+        kind: (system ? "system" : "approval") as JournalRow["kind"],
+        target: `Campanie · ${l.campaigns?.name ?? "—"}`,
+        link: "—",
+        device: [byLink ? "magic link" : "web", l.ip].filter(Boolean).join(" · ") + (l.comment ? ` · „${l.comment}”` : ""),
+      };
+    }),
+    ...((cmpLinks ?? []) as unknown as CmpLink[]).map((m) => ({
+      at: m.created_at,
+      time: hms(m.created_at),
+      who: m.recipient,
+      role: "destinatar",
+      action: m.revoked_at ? "LINK REVOCAT" : "LINK CREAT",
+      tone: m.revoked_at ? "pill-amber" : "pill-grey",
+      kind: "link" as const,
+      target: `${m.campaigns?.name ?? "—"} (campanie)`,
+      link: `expiră ${hms(m.expires_at)}`,
+      device: "web",
+    })),
     ...((links ?? []) as unknown as LinkRow[]).map((m) => ({
       at: m.created_at,
       time: hms(m.created_at),
@@ -459,7 +492,7 @@ export async function getJournal() {
       { k: "Evenimente azi", v: String(entries.filter((e) => isToday(e.at)).length) },
       { k: "Aprobate", v: String(entries.filter((e) => e.action === "APPROVED").length), color: "var(--accent)" },
       { k: "Respinse", v: String(entries.filter((e) => e.action === "REJECTED").length), color: "var(--red)" },
-      { k: "Link-uri active", v: String(((links ?? []) as unknown as LinkRow[]).filter((m) => !m.revoked_at && new Date(m.expires_at).getTime() > now).length) },
+      { k: "Link-uri active", v: String([...((links ?? []) as unknown as LinkRow[]), ...((cmpLinks ?? []) as unknown as CmpLink[])].filter((m) => !m.revoked_at && new Date(m.expires_at).getTime() > now).length) },
     ],
   };
 }

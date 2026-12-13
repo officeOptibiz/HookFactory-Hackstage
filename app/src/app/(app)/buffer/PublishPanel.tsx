@@ -7,7 +7,11 @@ type Channel = { id: string; name: string; service: string; isDisconnected: bool
 type Clip = {
   id: string; title: string; track: string; overlay: string; bg: string; video?: string; duration: string;
   defaultText: string; defaultTags: string; defaultYtTitle: string; ai?: boolean;
+  /** campaign video: POST /api/campaign-videos/:id/publish, only channels where Buffer sets the AI label */
+  campaign?: boolean;
 };
+
+const AI_LABEL = new Set(["youtube", "instagram"]);
 
 const SERVICE: Record<string, string> = { tiktok: "TikTok", instagram: "Instagram Reels", youtube: "YouTube Shorts", facebook: "Facebook" };
 const svc = (s: string) => SERVICE[s] ?? s;
@@ -15,7 +19,7 @@ const svc = (s: string) => SERVICE[s] ?? s;
 /** One approved clip -> Buffer: pick channels and when, then send. Locked while sending. */
 function PublishRow({ clip, channels }: { clip: Clip; channels: Channel[] }) {
   const router = useRouter();
-  const usable = channels.filter((c) => !c.isDisconnected);
+  const usable = channels.filter((c) => !c.isDisconnected && (!clip.campaign || AI_LABEL.has(c.service)));
   const [picked, setPicked] = useState<string[]>(usable.map((c) => c.id));
   const [mode, setMode] = useState<"queue" | "now" | "at">("queue");
   const [at, setAt] = useState("");
@@ -37,7 +41,7 @@ function PublishRow({ clip, channels }: { clip: Clip; channels: Channel[] }) {
     setPhase("busy");
     setErr(null);
     try {
-      const res = await fetch(`/api/clips/${clip.id}/publish`, {
+      const res = await fetch(clip.campaign ? `/api/campaign-videos/${clip.id}/publish` : `/api/clips/${clip.id}/publish`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -72,6 +76,13 @@ function PublishRow({ clip, channels }: { clip: Clip; channels: Channel[] }) {
           <div style={{ fontWeight: 600, fontSize: 14 }}>{clip.title}</div>
           <div className="c-muted" style={{ fontSize: 12 }}>{clip.track} · {clip.duration}</div>
         </div>
+        {clip.campaign ? (
+          <div className="c-muted" style={{ fontSize: 12, lineHeight: 1.45 }}>
+            <span className="pill" style={{ background: "#3A1F5C", color: "#E2CCFF", borderColor: "#5A3A8A" }}>AI</span>{" "}
+            Video de campanie generat cu AI: pleacă cu eticheta „generat cu AI” pe YouTube / Instagram. TikTok: descarcă și postează manual, cu eticheta AI
+            {clip.video ? <> · <a href={clip.video} download>Descarcă mp4</a></> : null}.
+          </div>
+        ) : null}
         {clip.ai ? (
           <div className="stack-sm" style={{ gap: 8, fontSize: 13, lineHeight: 1.45 }}>
             <div><span className="pill" style={{ background: "#3A1F5C", color: "#E2CCFF", borderColor: "#5A3A8A" }}>AI</span> Clip cu cadre generate cu AI: nu pleacă automat în Buffer (eticheta AI nu se poate pune prin API).</div>

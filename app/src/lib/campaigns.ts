@@ -16,7 +16,7 @@ export type ArtistPhoto = { id: string; storage_key: string; url: string | null 
 /** preset = artist fix (demo), owner_id NULL, poze doar din bucket: presets/<folder>/ */
 export type Artist = { id: string; name: string; is_self: boolean; preset: boolean; folder: string | null; photos: ArtistPhoto[] };
 
-export type CampaignAsset = { id: string; kind: "product" | "logo" | "output"; storage_key: string; url: string | null };
+export type CampaignAsset = { id: string; kind: "product" | "logo" | "output"; storage_key: string; url: string | null; status?: string | null };
 export type Campaign = {
   id: string;
   name: string;
@@ -127,7 +127,7 @@ export async function getCampaign(id: string): Promise<CampaignDetail | null> {
     c.artist_photo_ids.length
       ? sb.from("artist_photos").select("id,storage_key").in("id", c.artist_photo_ids)
       : Promise.resolve({ data: [] as { id: string; storage_key: string }[] }),
-    sb.from("campaign_assets").select("id,kind,storage_key").eq("campaign_id", id).order("created_at"),
+    sb.from("campaign_assets").select("id,kind,storage_key,status").eq("campaign_id", id).order("created_at"),
   ]);
   const urls = await sign(sb, [...(photos ?? []), ...(assets ?? [])].map((x) => x.storage_key));
   return {

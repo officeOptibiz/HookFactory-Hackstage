@@ -10,6 +10,13 @@ import { VideoPromptPanel } from "./VideoPromptPanel";
 import { CampaignVideoPanel } from "./CampaignVideoPanel";
 
 export const metadata: Metadata = { title: "Campanie" };
+
+const VIDEO_STATE: Record<string, { label: string; cls: string }> = {
+  PENDING_APPROVAL: { label: "de aprobat", cls: "pill-amber" },
+  APPROVED: { label: "aprobat", cls: "pill-green" },
+  REJECTED: { label: "respins", cls: "pill-red" },
+  SCHEDULED: { label: "în Buffer", cls: "pill-violet" },
+};
 export const dynamic = "force-dynamic";
 
 export default async function CampaignPage({ params }: { params: Promise<{ id: string }> }) {
@@ -60,13 +67,19 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
 
 
           <section className="card stack">
-            <h2 className="h3">Toate video-urile</h2>
+            <div className="row-between">
+              <h2 className="h3">Toate video-urile</h2>
+              {outputs.length ? <Link className="btn btn-sm" href={`/approvals?tip=campanii&campanie=${c.id}`}>Aprobări →</Link> : null}
+            </div>
             {outputs.length ? (
               <div className="grid-auto" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))" }}>
                 {outputs.map((o) => (
                   <div key={o.id} className="stack-sm">
                     {o.url ? <video src={o.url} controls playsInline preload="metadata" style={{ width: "100%", borderRadius: 10, background: "#000" }} /> : null}
-                    {o.url ? <a className="sub" href={o.url} download>Descarcă mp4</a> : null}
+                    <div className="row-between" style={{ gap: 8 }}>
+                      {o.status ? <span className={`pill pill-mono pill-plain ${VIDEO_STATE[o.status]?.cls ?? "pill-grey"}`}>{VIDEO_STATE[o.status]?.label ?? o.status}</span> : <span />}
+                      {o.url ? <a className="sub" href={o.url} download>Descarcă mp4</a> : null}
+                    </div>
                   </div>
                 ))}
               </div>

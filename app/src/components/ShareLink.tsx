@@ -7,7 +7,7 @@ import { QrCode, QrOverlay } from "./QrCode";
  * Creates an expiring magic link for a track (POST /api/magic-links) and shows it
  * once, with copy. The token is not stored anywhere readable afterwards.
  */
-export function ShareLink({ trackId, label = "Trimite spre aprobare", className = "btn" }: { trackId: string | null; label?: React.ReactNode; className?: string }) {
+export function ShareLink({ trackId, campaignId, label = "Trimite spre aprobare", className = "btn" }: { trackId: string | null; campaignId?: string; label?: React.ReactNode; className?: string }) {
   const [open, setOpen] = useState(false);
   const [recipient, setRecipient] = useState("");
   const [url, setUrl] = useState<string | null>(null);
@@ -22,10 +22,10 @@ export function ShareLink({ trackId, label = "Trimite spre aprobare", className 
     setBusy(true);
     setErr(null);
     try {
-      const res = await fetch("/api/magic-links", {
+      const res = await fetch(campaignId ? "/api/campaign-magic-links" : "/api/magic-links", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ track_id: trackId, recipient }),
+        body: JSON.stringify(campaignId ? { campaign_id: campaignId, recipient } : { track_id: trackId, recipient }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || res.statusText);
@@ -38,7 +38,7 @@ export function ShareLink({ trackId, label = "Trimite spre aprobare", className 
     }
   }
 
-  if (!trackId) return null;
+  if (!trackId && !campaignId) return null;
   if (!open) {
     return <button type="button" className={className} style={{ height: 40 }} onClick={() => setOpen(true)}>{label}</button>;
   }
@@ -46,8 +46,8 @@ export function ShareLink({ trackId, label = "Trimite spre aprobare", className 
     <div className="card stack" style={{ padding: 14, gap: 10, minWidth: 280, maxWidth: 420 }}>
       {!url ? (
         <form className="stack" style={{ gap: 8 }} onSubmit={create}>
-          <label htmlFor={`rcp-${trackId}`} style={{ fontSize: 13, color: "var(--fg-3)" }}>Cine aprobă? (nume sau email)</label>
-          <input id={`rcp-${trackId}`} className="input" required maxLength={200} placeholder="ex: Jurat 1, manager artist" value={recipient} onChange={(e) => setRecipient(e.target.value)} />
+          <label htmlFor={`rcp-${campaignId ?? trackId}`} style={{ fontSize: 13, color: "var(--fg-3)" }}>Cine aprobă? (nume sau email)</label>
+          <input id={`rcp-${campaignId ?? trackId}`} className="input" required maxLength={200} placeholder="ex: Jurat 1, manager artist" value={recipient} onChange={(e) => setRecipient(e.target.value)} />
           <div className="row" style={{ gap: 8 }}>
             <button type="button" className="btn btn-sm" onClick={() => setOpen(false)}>Renunță</button>
             <button type="submit" className="btn btn-sm btn-primary" style={{ flex: 1 }} disabled={busy}>{busy ? "Se creează…" : "Creează link"}</button>
