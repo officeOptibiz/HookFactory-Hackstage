@@ -4,6 +4,7 @@ regizat, shot cu shot, în formatul folosit pentru reclamele generate (Seedance 
 LLM-ul vede pozele (artist, produs, logo) prin URL-uri semnate, ca să descrie exact cum arată artistul,
 produsul și logo-ul. Un singur apel, cenți.
 """
+import os
 from typing import Optional
 
 from llm import chat_json
@@ -117,4 +118,4 @@ def video_prompt(brief: dict, images: dict, duration: int = 20) -> dict:
     add(f"Brand logo ({', '.join(tags['logo'])}):", [images["logo"]] if images.get("logo") else [])
 
     return chat_json(SYSTEM, content, SCHEMA, name="campaign_prompt", check=lambda d: _check(d, duration, tags),
-                     model=None)
+                     model=os.getenv("LLM_CREATIVE_MODEL", "gpt-5.4"))
