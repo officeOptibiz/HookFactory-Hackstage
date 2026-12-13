@@ -120,6 +120,7 @@ def health():
         "kling": ({"endpoint": __import__("kling").ENDPOINT, "live": __import__("kling").live()}
                   if __import__("kling").available() else None),
         "twin": "heygen" if __import__("twin").available() else None,
+        "voiceover": "elevenlabs" if __import__("voiceover").available() else None,
         "trends": "apify" if os.getenv("APIFY_TOKEN") else "example",
     }}
 
@@ -543,6 +544,108 @@ def campaign_video_recover(req: CampaignRecoverRequest):
 
     threading.Thread(target=_job_worker, args=(job_id, run), daemon=True).start()
     return {"job_id": job_id, "status": "running"}
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Voiceover pe video-ul campaniei: MP3 încărcat sau voce ElevenLabs, mixat peste mp4 → video nou în bucket.
+
+_OUT_KEY = r"^[0-9a-f-]{36}/campaigns/cmp_[0-9a-f]{8}/output/[A-Za-z0-9_.-]+\.mp4$"
+
+
+@app.get("/voices", dependencies=[Depends(auth)])
+def voices_endpoint():
+    """Vocile din contul ElevenLabs → {voices: [{voice_id, name, category, labels, preview_url}]}"""
+    import voiceover
+    if not voiceover.available():
+        raise HTTPException(400, "worker-ul nu are ELEVENLABS_API_KEY")
+    try:
+        return {"voices": voiceover.voices(), "model": voiceover.MODEL}
+    except RuntimeError as e:
+        raise HTTPException(502, str(e)) from None
+
+
+class VoiceoverScriptRequest(BaseModel):
+    campaign_id: str
+    duration_s: float = Field(default=20, ge=3, le=60)
+    lang: Literal["ro", "en", "es", "fr", "it", "de"] = "ro"
+    tone: Optional[str] = Field(default=None, max_length=200)
+    request: Optional[str] = Field(default=None, max_length=4000)
+    artist: Optional[str] = None
+    product_name: Optional[str] = None
+    product_description: Optional[str] = None
+    brand_name: Optional[str] = None
+    video_prompt: Optional[str] = Field(default=None, max_length=6000)
+
+
+@app.post("/campaign-voiceover-script", dependencies=[Depends(auth)])
+def voiceover_script_endpoint(req: VoiceoverScriptRequest):
+    """Textul vocii, pe măsura duratei video-ului (LLM, cenți) → {script, cuvinte, secunde_estimate}"""
+    import voiceover
+    brief = req.model_dump(include={"request", "artist", "product_name", "product_description", "brand_name", "video_prompt"})
+    try:
+        return voiceover.script(brief, req.duration_s, req.lang, req.tone)
+    except RuntimeError as e:
+        raise HTTPException(502, f"scriptul vocii a eșuat: {e}") from None
+
+
+class VoiceoverRequest(BaseModel):
+    campaign_id: str
+    video_url: str                                   # URL semnat al video-ului de pornire
+    audio_url: Optional[str] = None                  # MP3 încărcat (URL semnat) …
+    text: Optional[str] = Field(default=None, max_length=2500)   # … sau text pentru ElevenLabs
+    voice_id: Optional[str] = Field(default=None, pattern=r"^[A-Za-z0-9]{8,40}$")
+    bg: float = Field(default=0.35, ge=0, le=1)      # cât rămâne din sunetul original
+    offset_s: float = Field(default=0.3, ge=0, le=30)
+    voice_gain: float = Field(default=1.0, ge=0.2, le=3)
+    output_bucket: str = "hookfactory-campaigns"
+    output_key: str = Field(pattern=_OUT_KEY)
+    voice_key: Optional[str] = Field(default=None, pattern=r"^[0-9a-f-]{36}/campaigns/cmp_[0-9a-f]{8}/voice/[A-Za-z0-9_.-]+\.mp3$")
+
+
+@app.post("/campaign-voiceover", dependencies=[Depends(auth)])
+def voiceover_endpoint(req: VoiceoverRequest):
+    """202 {job_id}; starea la /jobs/{job_id} → result {video_key, bucket, voice_key?, video_s, voice_s, cut_s}."""
+    import voiceover
+    if not req.audio_url and not (req.text and req.text.strip() and req.voice_id):
+        raise HTTPException(400, "trimite audio_url (MP3) sau text + voice_id (ElevenLabs)")
+    if not req.audio_url and not voiceover.available():
+        raise HTTPException(400, "worker-ul nu are ELEVENLABS_API_KEY")
+    key = hashlib.sha256(json.dumps({"v": req.video_url.split("?")[0], "a": (req.audio_url or "").split("?")[0],
+                                     "t": req.text, "voice": req.voice_id, "bg": req.bg, "o": req.offset_s,
+                                     "g": req.voice_gain, "out": req.output_key}, sort_keys=True).encode()).hexdigest()[:20]
+    with _JOBS_LOCK:
+        for jid, j in JOBS.items():
+            if j["key"] == key and j["status"] in ("running", "done"):
+                return {"job_id": jid, "status": j["status"], "reused": True}
+        job_id = "cmj_" + uuid.uuid4().hex[:12]
+        JOBS[job_id] = {"job_id": job_id, "key": key, "status": "running", "campaign_id": req.campaign_id,
+                        "kind": "voiceover", "started_at": time.time()}
+    _save_job(job_id)
+
+    def run():
+        TMP.mkdir(exist_ok=True)
+        vid, voice, out = TMP / f"{job_id}_in.mp4", TMP / f"{job_id}_vo.mp3", TMP / f"{job_id}.mp4"
+        try:
+            urllib.request.urlretrieve(req.video_url, vid)
+            voice_key = None
+            if req.audio_url:
+                urllib.request.urlretrieve(req.audio_url, voice)
+            else:
+                JOBS[job_id]["phase"] = "tts"
+                voiceover.tts(req.text.strip(), req.voice_id, voice)
+                if req.voice_key:
+                    storage.put(voice, req.voice_key, content_type="audio/mpeg", bucket=req.output_bucket)
+                    voice_key = req.voice_key
+            JOBS[job_id]["phase"] = "mix"
+            info = voiceover.mix(vid, voice, out, bg=req.bg, offset_s=req.offset_s, voice_gain=req.voice_gain)
+            storage.put(out, req.output_key, content_type="video/mp4", bucket=req.output_bucket)
+            return {**info, "video_key": req.output_key, "bucket": req.output_bucket, "voice_key": voice_key}
+        finally:
+            for f in (vid, voice, out):
+                f.unlink(missing_ok=True)
+
+    threading.Thread(target=_job_worker, args=(job_id, run), daemon=True).start()
+    return {"job_id": job_id, "status": "running", "reused": False}
 
 
 # ---------------------------------------------------------------------------------------------------------------

@@ -8,6 +8,7 @@ import { StatusPill } from "../StatusPill";
 import { DeleteCampaign } from "./DeleteCampaign";
 import { VideoPromptPanel } from "./VideoPromptPanel";
 import { CampaignVideoPanel } from "./CampaignVideoPanel";
+import { VoiceoverPanel } from "./VoiceoverPanel";
 
 export const metadata: Metadata = { title: "Campanie" };
 
@@ -40,6 +41,17 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
           <Suspense>
             <CampaignVideoPanel id={c.id} status={c.status} error={error} videoUrl={outputs[0]?.url ?? null} canRecover={typeof c.result?.request_id === "string" || typeof c.result?.job_id === "string"} />
           </Suspense>
+          {outputs.length ? (
+            <VoiceoverPanel
+              id={c.id}
+              durationS={c.duration_s}
+              videos={outputs.map((o, i) => ({
+                id: o.id,
+                url: o.url,
+                label: `Video ${outputs.length - i}${o.storage_key.includes("/output/vo_") ? " (cu voce)" : ""}${i === 0 ? " · cel mai nou" : ""}${o.status ? ` · ${VIDEO_STATE[o.status]?.label ?? o.status}` : ""}`,
+              }))}
+            />
+          ) : null}
           <VideoPromptPanel key={c.video_prompt_at ?? "none"} id={c.id} brief={c.prompt} initial={c.video_prompt} initialMeta={c.video_prompt_meta} />
           <section className="card stack">
             <div className="row-between">
