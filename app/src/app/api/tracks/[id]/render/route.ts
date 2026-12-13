@@ -42,12 +42,13 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   if (!env.workerUrl || !env.workerToken) throw new HttpError(503, "worker not configured (WORKER_URL / WORKER_TOKEN)");
   const { id } = await ctx.params;
   const { sb, user } = await requireUser();
-  const body = (await req.json().catch(() => ({}))) as { concept_ids?: unknown; subtitles?: unknown; style?: unknown; image?: unknown; idea?: unknown; texts?: unknown; trend?: unknown; plan?: unknown; engine?: unknown; artist_ref?: unknown; cast?: unknown; latest_asset_only?: unknown };
+  const body = (await req.json().catch(() => ({}))) as { concept_ids?: unknown; subtitles?: unknown; style?: unknown; image?: unknown; idea?: unknown; scene?: unknown; texts?: unknown; trend?: unknown; plan?: unknown; engine?: unknown; artist_ref?: unknown; cast?: unknown; latest_asset_only?: unknown };
   const texts = body.texts && typeof body.texts === "object" ? (body.texts as Record<string, unknown>) : {};
   const subtitles = body.subtitles === "phrase" ? "phrase" : "word";
   const aiMode: AiMode | null = isAiMode(body.image) ? body.image : null;
   const idea = typeof body.idea === "string" && body.idea.trim() ? body.idea.trim().slice(0, 500) : null;
   const trend = body.trend && typeof body.trend === "object" ? (body.trend as AiTrend) : null;
+  const scene = typeof body.scene === "string" && body.scene.trim() ? body.scene.trim().slice(0, 800) : null;
   const engine = isAiEngine(body.engine) ? body.engine : null;
   const artistRef = engine === "seedance" && body.artist_ref === true;
   const cast = toCast(body.cast, artistRef);
@@ -152,7 +153,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
         let ai: { urls: string[]; cost: number } | null = null;
         if (aiMode) {
           const shotsOut = await aiShotsJob(
-            aiBody({ trackId: id, title: t.title, artist: t.artist, analysis, seg, concept, mode: aiMode, idea, trend, plan, engine, refImages, cast }),
+            aiBody({ trackId: id, title: t.title, artist: t.artist, analysis, seg, concept, mode: aiMode, idea, scene, trend, plan, engine, refImages, cast }),
             () => sb.rpc("set_clip_ai", { p_clip_id: clipId, p_phase: "shots" }),
           );
           const shots = shotsOut.shots.map((x) => ({ storage_key: x.storage_key, ce_arata: x.ce_arata ?? null }));

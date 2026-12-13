@@ -28,7 +28,7 @@ export const isAiMode = (x: unknown): x is AiMode => x === "mix" || x === "only"
 
 export function aiBody(o: {
   trackId: string; title?: string | null; artist?: string | null; analysis: Analysis; seg: Seg;
-  concept: unknown; mode: AiMode; idea?: string | null; trend?: AiTrend | null; plan?: unknown; engine?: AiEngine | null; refImages?: string[]; cast?: AiCast | null;
+  concept: unknown; mode: AiMode; idea?: string | null; scene?: string | null; trend?: AiTrend | null; plan?: unknown; engine?: AiEngine | null; refImages?: string[]; cast?: AiCast | null;
 }) {
   const versuri = (o.analysis.words ?? []).map((w) => w.w).join(" ").slice(0, 6000);
   return {
@@ -36,6 +36,7 @@ export function aiBody(o: {
     concept: o.concept,
     words: o.seg.words,
     idea: o.idea ?? null,
+    ...(o.scene ? { scene: o.scene.slice(0, 800) } : {}),
     n: AI_SHOTS[o.mode],
     mode: o.mode,
     duration_s: Math.max(3, o.seg.end_s - o.seg.start_s),

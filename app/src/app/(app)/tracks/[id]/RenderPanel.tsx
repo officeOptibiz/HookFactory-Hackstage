@@ -76,6 +76,8 @@ function Panel({ trackId, concepts, hooks, conceptState, assetCount, preset }: {
   const [cast, setCastRaw] = useState<"oameni" | "anonim">("oameni");
   const setCast = (v: "oameni" | "anonim") => { setCastRaw(v); setPlan(null); };
   const artistOn = engine === "seedance" && artistRef;
+  /** optional: the scene the user wants, sent to the AI director before the proposal (priority over the concept) */
+  const [scene, setScene] = useState("");
   const [latestOnly, setLatestOnly] = useState(false);
   const anyDone = preset.kind !== "trend" && picked.some((id) => conceptState[id] === "done");
   const [lookMode, setLookMode] = useState<"last" | "custom">(anyDone ? "last" : "custom");
@@ -121,7 +123,7 @@ function Panel({ trackId, concepts, hooks, conceptState, assetCount, preset }: {
       const { conceptIds, idea } = await conceptIdsAndIdea();
       const r = await fetch(`/api/tracks/${trackId}/ai-plan`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ concept_id: conceptIds[0], image, engine, cast, ...(artistOn ? { artist_ref: true } : {}), ...(idea ? { idea } : {}), ...(trendInfo ? { trend: trendInfo } : {}) }),
+        body: JSON.stringify({ concept_id: conceptIds[0], image, engine, cast, ...(artistOn ? { artist_ref: true } : {}), ...(idea ? { idea } : {}), ...(scene.trim() ? { scene: scene.trim() } : {}), ...(trendInfo ? { trend: trendInfo } : {}) }),
       });
       const data = await r.json().catch(() => null);
       if (!r.ok) throw new Error(data?.error || r.statusText);
@@ -166,7 +168,7 @@ function Panel({ trackId, concepts, hooks, conceptState, assetCount, preset }: {
           concept_ids: conceptIds,
           ...(idea ? { idea } : {}),
           ...(lookMode === "custom" ? { style } : {}),
-          ...(image !== "video" ? { image, engine, cast } : {}),
+          ...(image !== "video" ? { image, engine, cast, ...(scene.trim() ? { scene: scene.trim() } : {}) } : {}),
           ...(image === "video" && latestOnly ? { latest_asset_only: true } : {}),
           ...(image !== "video" && engine === "seedance" && artistRef ? { artist_ref: true } : {}),
           ...(image !== "video" && trendInfo ? { trend: trendInfo } : {}),
@@ -275,6 +277,16 @@ function Panel({ trackId, concepts, hooks, conceptState, assetCount, preset }: {
                   Artistul în cadre (din pozele încărcate, cu acordul lui)
                 </label>
               ) : null}
+            </div>
+          ) : null}
+          {image !== "video" ? (
+            <div className="stack-sm" style={{ gap: 6 }}>
+              <label htmlFor="ai-scene" style={{ fontSize: 13, color: "var(--fg-3)" }}>
+                Scena dorită <span className="c-muted">(opțional · regizorul AI pornește de la ea)</span>
+              </label>
+              <textarea id="ai-scene" className="textarea" rows={3} maxLength={800} value={scene} onChange={(e) => setScene(e.target.value)}
+                placeholder="ex: un tânăr și o tânără pe acoperișul unui bloc din București la apus, vorbesc și râd, camera se rotește încet în jurul lor; haine casual, lumină caldă" />
+              {plan && scene.trim() ? <div className="c-muted" style={{ fontSize: 12 }}>Ai schimbat scena? Cere din nou propunerea ca să o folosească.</div> : null}
             </div>
           ) : null}
           {image !== "video" ? (

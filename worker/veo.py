@@ -234,6 +234,13 @@ def cast_rules(cast):
     return "Fețele se văd (vezi PERSONAJE)." + "\n" + (_HUMAN if cast == "oameni" else _HUMAN + "\n" + _ARTIST)
 
 
+# Scena descrisă de utilizator în modalul de randare (opțional): are prioritate față de idee / concept.
+SCENE_RULE = ("\n\nCERERE EXPLICITĂ: `scena_dorita` e scena pe care o vrea utilizatorul. Urmeaz-o fidel — locul, "
+              "personajele, acțiunea, atmosfera, momentul zilei; versurile, conceptul și ideea doar o colorează și "
+              "dau ritmul emoției, nu o înlocuiesc. Dacă cere ceva ce regulile de mai sus nu permit, păstrează "
+              "intenția și adapteaz-o la reguli.")
+
+
 def _system(base, cast):
     """Promptul regizorului cu regulile de personaje alese (înlocuiește regula „fără fețe”)."""
     s = base.replace(_ANON, cast_rules(cast).split("\n")[0])
@@ -284,12 +291,13 @@ def _moments(words, n):
     return out
 
 
-def shot_prompts(concept, words=None, idea=None, n=3, look_hint=None, only=False, song=None, trend=None, cast="oameni"):
+def shot_prompts(concept, words=None, idea=None, n=3, look_hint=None, only=False, song=None, trend=None, cast="oameni", scene=None):
     """Prompturile (engleză) pentru n cadre, câte unul pe moment din versuri, cu varietate verificată."""
     from llm import chat_json
     moments = _moments(words or [], n)
     user = json.dumps({
         "concept": {k: concept.get(k) for k in ("template", "on_screen_text", "description")},
+        "scena_dorita": scene or None,
         "idee_trend": idea,
         "trend": trend,          # ex. {"nume": ..., "format": ..., "idee": ...} de la /trends
         "piesa": {k: v for k, v in (song or {}).items() if v not in (None, "", [])} or None,
@@ -317,7 +325,7 @@ def shot_prompts(concept, words=None, idea=None, n=3, look_hint=None, only=False
         if cliche > 1:
             return "Prea multe clișee (stradă udă / mers din spate): cel mult un cadru de acest fel."
         return None
-    d = chat_json(_system(SHOTS_SYSTEM, cast), user, SHOTS_SCHEMA, name="cadre_ai", check=check, model=CREATIVE_MODEL, retries=3)
+    d = chat_json(_system(SHOTS_SYSTEM, cast) + (SCENE_RULE if scene else ""), user, SHOTS_SCHEMA, name="cadre_ai", check=check, model=CREATIVE_MODEL, retries=3)
     print("regizor AI:", json.dumps(d["intelegere"], ensure_ascii=False), flush=True)
     hs = HUMAN_STYLE if cast != "anonim" else ""
     return [{"prompt": f"{c['prompt'].strip()} Color palette: {d['paleta']}. {STYLE}{hs}",
@@ -491,18 +499,19 @@ def sequence_split(dur):
     return int(min(15, round(dur + 0.5 - ext))), ext
 
 
-def sequence_prompt(concept, words, dur, idea=None, look_hint=None, song=None, trend=None, cast="oameni"):
+def sequence_prompt(concept, words, dur, idea=None, look_hint=None, song=None, trend=None, cast="oameni", scene=None):
     from llm import chat_json
     first, ext = sequence_split(dur)
     user = json.dumps({
         "concept": {k: concept.get(k) for k in ("template", "on_screen_text", "description")},
+        "scena_dorita": scene or None,
         "idee_trend": idea, "trend": trend,
         "piesa": {k: v for k, v in (song or {}).items() if v not in (None, "", [])} or None,
         "momente": [{"etapa": k + 1, "vers_cantat": m} for k, m in enumerate(_moments(words or [], 4))],
         "aspect_videoclip": look_hint or "cinematic, cald, melancolic, lumină de apus și albastru de noapte",
         "secunde_inceput": first, "secunde_continuare": ext,
     }, ensure_ascii=False)
-    seq_sys = _system(SEQ_SYSTEM, cast)
+    seq_sys = _system(SEQ_SYSTEM, cast) + (SCENE_RULE if scene else "")
     if cast != "anonim":                         # plan-secvență cu oameni: un scurtmetraj dintr-o bucată
         seq_sys += ("\nPlan-secvență cu personaje: camera (steadicam) urmărește personajul printr-un loc real, ca un "
                     "scurtmetraj filmat dintr-o bucată; emoția crește de la o etapă la alta prin ce face și ce simte el, "

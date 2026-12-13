@@ -23,10 +23,11 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   if (!env.workerUrl || !env.workerToken) throw new HttpError(503, "worker not configured (WORKER_URL / WORKER_TOKEN)");
   const { id } = await ctx.params;
   const { sb, user } = await requireUser();
-  const body = (await req.json().catch(() => ({}))) as { concept_id?: unknown; image?: unknown; idea?: unknown; trend?: unknown; engine?: unknown; cast?: unknown; artist_ref?: unknown };
+  const body = (await req.json().catch(() => ({}))) as { concept_id?: unknown; image?: unknown; idea?: unknown; scene?: unknown; trend?: unknown; engine?: unknown; cast?: unknown; artist_ref?: unknown };
   if (typeof body.concept_id !== "string") throw new HttpError(400, "concept_id lipsă");
   if (!isAiMode(body.image)) throw new HttpError(400, "image trebuie să fie mix | only | secventa");
   const idea = typeof body.idea === "string" && body.idea.trim() ? body.idea.trim().slice(0, 500) : null;
+  const scene = typeof body.scene === "string" && body.scene.trim() ? body.scene.trim().slice(0, 800) : null;
   const engine = isAiEngine(body.engine) ? body.engine : null;
   const cast = toCast(body.cast, engine === "seedance" && body.artist_ref === true);
   const trend = body.trend && typeof body.trend === "object" ? (body.trend as AiTrend) : null;
@@ -42,6 +43,6 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   if (!raw) throw new HttpError(409, `segment ${concept.segment_id} missing in analysis`);
   const seg = applyHookEdit(raw, t.hook_edits, analysis.words);
 
-  const plan = await aiPlan(aiBody({ trackId: id, title: t.title, artist: t.artist, analysis, seg, concept, mode: body.image, idea, trend, engine, cast }));
+  const plan = await aiPlan(aiBody({ trackId: id, title: t.title, artist: t.artist, analysis, seg, concept, mode: body.image, idea, scene, trend, engine, cast }));
   return NextResponse.json(plan);
 });
