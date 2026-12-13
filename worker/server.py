@@ -559,7 +559,7 @@ def voices_endpoint():
     if not voiceover.available():
         raise HTTPException(400, "worker-ul nu are ELEVENLABS_API_KEY")
     try:
-        return {"voices": voiceover.voices(), "model": voiceover.MODEL}
+        return {"voices": voiceover.voices(), "model": voiceover.MODEL, "tagged": voiceover.tagged()}
     except RuntimeError as e:
         raise HTTPException(502, str(e)) from None
 

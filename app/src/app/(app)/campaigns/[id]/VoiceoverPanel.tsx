@@ -14,7 +14,15 @@ type Video = { id: string; url: string | null; label: string };
 type Voice = { voice_id: string; name: string | null; category: string | null; labels: Record<string, string>; preview_url: string | null };
 type Source = "tts" | "mp3";
 type Fit = { voice_s: number; room_s: number; speed: number; calls: number; text: string; shortened: boolean; tempo: number; fits: boolean };
-type Prep = { script: string; tts_text: string; voce: string; de_ce_vocea: string; setari: { stability: number; style: number; speed: number }; start_s: number; secunde_estimate: number; room_s: number };
+type Line = { stari: string[]; text: string; nota?: string };
+const TAG_RE = /\[([^\[\]]{1,40})\]/g;
+const PAUSE_S: Record<string, number> = { pause: 0.5, "short pause": 0.3, "long pause": 1 };
+const cleanTag = (t: string) => t.trim().replace(/^\[|\]$/g, "").toLowerCase().replace(/\s+/g, " ");
+const buildText = (ls: Line[]) =>
+  ls.map((l) => `${l.stari.map(cleanTag).filter(Boolean).map((t) => `[${t}]`).join(" ")} ${l.text.trim()}`.trim()).join(" ");
+const stripTags = (t: string) => t.replace(TAG_RE, " ").replace(/\s{2,}/g, " ").trim();
+const pauseS = (t: string) => [...t.matchAll(TAG_RE)].reduce((a, m) => a + (PAUSE_S[m[1].trim().toLowerCase()] ?? 0), 0);
+type Prep = { replici?: Line[]; model?: string; script: string; tts_text: string; voce: string; de_ce_vocea: string; setari: { stability: number; style: number; speed: number }; start_s: number; secunde_estimate: number; room_s: number };
 
 const LANGS = [
   { v: "ro", label: "Română" },
@@ -45,6 +53,10 @@ export function VoiceoverPanel({ id, videos, durationS }: { id: string; videos: 
   const [style, setStyle] = useState(0.3);
   const [fit, setFit] = useState(true);
   const [prep, setPrep] = useState<Prep | null>(null);
+  const [lines, setLinesRaw] = useState<Line[] | null>(null);
+  const [tagged, setTagged] = useState(true); // Eleven v4: stări ca taguri, fără viteză / stil
+  const setLines = (ls: Line[] | null) => { setLinesRaw(ls); if (ls) setText(buildText(ls)); };
+  const editLine = (i: number, patch: Partial<Line>) => lines && setLines(lines.map((l, k) => (k === i ? { ...l, ...patch } : l)));
   const [phase, setPhase] = useState<"idle" | "script" | "upload" | "sending" | "running">("idle");
   const [job, setJob] = useState<{ id: string; phase?: string | null; elapsed_s?: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -59,6 +71,7 @@ export function VoiceoverPanel({ id, videos, durationS }: { id: string; videos: 
         const d = await r.json().catch(() => null);
         if (!r.ok) throw new Error(d?.error || r.statusText);
         setVoices(d.voices as Voice[]);
+        setTagged(d.tagged !== false);
         if (d.voices?.[0]) setVoiceId(d.voices[0].voice_id);
       })
       .catch((e) => setVoicesErr(e instanceof Error ? e.message : "ElevenLabs indisponibil"));
@@ -88,9 +101,15 @@ export function VoiceoverPanel({ id, videos, durationS }: { id: string; videos: 
       setJob(null);
       if (d.status === "failed") return setError(d.error);
       const f = d.fit as Fit | null;
-      if (f?.shortened) setText(f.text);
+      if (f?.shortened) { setLinesRaw(null); setText(f.text); }
       const fitMsg = f
-        ? ` Vocea: ${f.voice_s}s din ${f.room_s}s disponibile · viteză ${f.speed}${f.tempo > 1 ? ` · accelerată ×${f.tempo}` : ""} · ${f.calls} ${f.calls === 1 ? "generare" : "generări"} ElevenLabs${f.shortened ? " · textul a fost scurtat ca să încapă (vezi mai sus)" : ""}.`
+        ? " " + [
+            `Vocea: ${f.voice_s}s din ${f.room_s}s disponibile`,
+            !tagged ? `viteză ${f.speed}` : "",
+            f.tempo > 1 ? `accelerată ×${f.tempo}` : "",
+            `${f.calls} ${f.calls === 1 ? "generare" : "generări"} ElevenLabs`,
+            f.shortened ? "textul a fost scurtat ca să încapă (vezi mai sus)" : "",
+          ].filter(Boolean).join(" · ") + "."
         : "";
       setDone(d.cut_s > 0.2 ? `Gata, dar vocea era cu ${d.cut_s}s mai lungă decât video-ul și a fost tăiată la final.${fitMsg}` : `Gata. Video-ul cu voce e mai jos, în „Toate video-urile”, și a intrat la aprobare.${fitMsg}`);
       router.refresh();
@@ -100,8 +119,9 @@ export function VoiceoverPanel({ id, videos, durationS }: { id: string; videos: 
     return () => { stop = true; clearInterval(iv); };
   }, [job, phase, id, router]);
 
-  const words = text.trim() ? text.trim().split(/\s+/).length : 0;
-  const speechS = words / ((WPS[lang] ?? 2.4) * speed);
+  const spoken = stripTags(text);
+  const words = spoken ? spoken.split(/\s+/).length : 0;
+  const speechS = words / ((WPS[lang] ?? 2.4) * (tagged ? 1 : speed)) + pauseS(text);
   const room = Math.max(0, videoS - offset - TAIL_S);
   const tooLong = source === "tts" && speechS > room + 0.3;
   const busy = phase !== "idle";
@@ -118,7 +138,8 @@ export function VoiceoverPanel({ id, videos, durationS }: { id: string; videos: 
       const d = (await r.json().catch(() => null)) as (Prep & { error?: string }) | null;
       if (!r.ok || !d) throw new Error(d?.error || r.statusText);
       setPrep(d);
-      setText(d.tts_text || d.script);
+      if (d.replici?.length) setLines(d.replici);
+      else { setLinesRaw(null); setText(d.tts_text || d.script); }
       if (d.voce && voices?.some((v) => v.voice_id === d.voce)) setVoiceId(d.voce);
       setSpeed(d.setari.speed);
       setStability(d.setari.stability);
@@ -232,34 +253,58 @@ export function VoiceoverPanel({ id, videos, durationS }: { id: string; videos: 
           {prep ? (
             <div className="sub" style={{ padding: 10, borderRadius: 10, background: "var(--bg-2)" }}>
               <b style={{ color: "var(--fg)" }}>AI a ales vocea {voices?.find((v) => v.voice_id === prep.voce)?.name ?? "—"}</b> · {prep.de_ce_vocea}
-              <br />Textul de mai jos e pregătit pentru citire (numere în litere, pauze). Viteza, stabilitatea, expresivitatea și startul au fost setate de AI; le poți schimba.
+              <br />{lines ? "Fiecare replică are stările ei (taguri ElevenLabs v4, în engleză), care spun cum se rostește. Textul e pregătit pentru citire (numere în litere, pauze). Poți schimba orice." : "Textul de mai jos e pregătit pentru citire. Setările și startul au fost alese de AI; le poți schimba."}
             </div>
           ) : (
             <div className="sub">AI-ul scrie textul pe măsura clipului, îl pregătește pentru ElevenLabs, alege vocea potrivită din contul tău și setările ei.</div>
           )}
-          <textarea className="textarea" rows={4} maxLength={2500} value={text} onChange={(e) => setText(e.target.value)} disabled={busy}
-            placeholder="Textul citit de voce peste video. Scrie-l tu sau apasă „Pregătește vocea cu AI”." />
+          {lines ? (
+            <div className="stack-sm" style={{ gap: 8 }}>
+              {lines.map((l, i) => (
+                <div key={i} className="stack-sm" style={{ gap: 4, padding: 10, borderRadius: 10, border: "1px solid var(--line)" }}>
+                  <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                    <span className="mono c-muted" style={{ fontSize: 12 }}>{i + 1}</span>
+                    <input className="input" style={{ height: 32, fontSize: 12, flex: "0 1 280px" }} aria-label={`Stările replicii ${i + 1}`}
+                      value={l.stari.join(", ")} disabled={busy} placeholder="stări: warmly, softly"
+                      onChange={(e) => editLine(i, { stari: e.target.value.split(",").map((t) => t.trimStart()) })} />
+                    <span className="mono" style={{ fontSize: 12, color: "var(--violet)" }}>{l.stari.map(cleanTag).filter(Boolean).map((t) => `[${t}]`).join(" ")}</span>
+                    {l.nota ? <span className="c-muted" style={{ fontSize: 12 }}>· {l.nota}</span> : null}
+                  </div>
+                  <input className="input" style={{ height: 36 }} aria-label={`Replica ${i + 1}`} value={l.text} disabled={busy}
+                    onChange={(e) => editLine(i, { text: e.target.value })} />
+                </div>
+              ))}
+              <details>
+                <summary className="sub" style={{ cursor: "pointer" }}>Ce primește ElevenLabs</summary>
+                <pre className="mono" style={{ fontSize: 12, whiteSpace: "pre-wrap", margin: "6px 0 0" }}>{text}</pre>
+              </details>
+              <button type="button" className="btn btn-sm" style={{ alignSelf: "flex-start" }} onClick={() => setLinesRaw(null)} disabled={busy}>Editează ca text liber</button>
+            </div>
+          ) : (
+            <textarea className="textarea" rows={4} maxLength={2500} value={text} onChange={(e) => setText(e.target.value)} disabled={busy}
+              placeholder={tagged ? "Textul citit de voce. Poți pune stări în engleză, în paranteze: [warmly] Mă întorc aici. [short pause] [proud] …" : "Textul citit de voce peste video."} />
+          )}
           <div className="sub" style={tooLong ? { color: "var(--amber)" } : undefined}>
             {words} cuvinte · ~{speechS.toFixed(1)}s de vorbit · încap {room.toFixed(1)}s (ultima secundă rămâne pentru logo)
-            {tooLong ? (fit ? " · puțin lung: la generare cresc viteza sau scurtez textul ca să încapă" : " · prea lung, finalul se va tăia") : ""}
+            {tooLong ? (fit ? " · puțin lung: la generare scurtez textul sau accelerez ușor ca să încapă" : " · prea lung, finalul se va tăia") : ""}
           </div>
           <div className="row" style={{ gap: 18, flexWrap: "wrap" }}>
-            <label className="stack-sm" style={{ gap: 4, ...label }}>
+            {!tagged ? <label className="stack-sm" style={{ gap: 4, ...label }}>
               Viteză: {speed.toFixed(2)}×
               <input type="range" min={0.7} max={1.2} step={0.01} value={speed} onChange={(e) => setSpeed(Number(e.target.value))} disabled={busy} />
-            </label>
+            </label> : null}
             <label className="stack-sm" style={{ gap: 4, ...label }}>
-              Stabilitate: {stability.toFixed(2)}
-              <input type="range" min={0.2} max={0.8} step={0.01} value={stability} onChange={(e) => setStability(Number(e.target.value))} disabled={busy} />
+              Stabilitate: {stability.toFixed(2)}{tagged ? " (mic = stările ies mai tare)" : ""}
+              <input type="range" min={0.1} max={0.8} step={0.01} value={stability} onChange={(e) => setStability(Number(e.target.value))} disabled={busy} />
             </label>
-            <label className="stack-sm" style={{ gap: 4, ...label }}>
+            {!tagged ? <label className="stack-sm" style={{ gap: 4, ...label }}>
               Expresivitate: {style.toFixed(2)}
               <input type="range" min={0} max={0.7} step={0.01} value={style} onChange={(e) => setStyle(Number(e.target.value))} disabled={busy} />
-            </label>
+            </label> : null}
           </div>
           <label className="row" style={{ gap: 6, fontSize: 13, cursor: "pointer" }}>
             <input type="checkbox" checked={fit} onChange={(e) => setFit(e.target.checked)} disabled={busy} />
-            Garantează că încape pe clip (măsor vocea generată; dacă e lungă, cresc viteza, scurtez textul cu AI sau o accelerez ușor; maximum 3 generări)
+            Garantează că încape pe clip (măsor vocea generată; dacă e lungă, {tagged ? "" : "cresc viteza, "}scurtez textul cu AI păstrând stările sau o accelerez ușor; maximum 3 generări)
           </label>
         </div>
       )}
