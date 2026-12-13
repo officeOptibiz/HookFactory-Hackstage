@@ -559,7 +559,7 @@ def voices_endpoint():
     if not voiceover.available():
         raise HTTPException(400, "worker-ul nu are ELEVENLABS_API_KEY")
     try:
-        return {"voices": voiceover.voices(), "model": voiceover.MODEL}
+        return {"voices": voiceover.voices(), "model": voiceover.MODEL, "tagged": voiceover.tagged()}
     except RuntimeError as e:
         raise HTTPException(502, str(e)) from None
 
@@ -575,15 +575,24 @@ class VoiceoverScriptRequest(BaseModel):
     product_description: Optional[str] = None
     brand_name: Optional[str] = None
     video_prompt: Optional[str] = Field(default=None, max_length=6000)
+    start_s: Optional[float] = Field(default=None, ge=0, le=30)   # dat de user; altfel îl alege AI-ul
 
 
 @app.post("/campaign-voiceover-script", dependencies=[Depends(auth)])
 def voiceover_script_endpoint(req: VoiceoverScriptRequest):
-    """Textul vocii, pe măsura duratei video-ului (LLM, cenți) → {script, cuvinte, secunde_estimate}"""
+    """Regizorul vocii (LLM, cenți): script + tts_text pregătit pentru ElevenLabs + vocea recomandată din cont +
+    setări (stability/style/speed) + start_s, pe măsura video-ului."""
     import voiceover
-    brief = req.model_dump(include={"request", "artist", "product_name", "product_description", "brand_name", "video_prompt"})
+    brief = req.model_dump(include={"request", "artist", "product_name", "product_description", "brand_name"})
+    brief["regie_video"] = req.video_prompt
+    vs = []
+    if voiceover.available():
+        try:
+            vs = voiceover.voices()
+        except RuntimeError as e:
+            print(f"! voci ElevenLabs: {e}", flush=True)
     try:
-        return voiceover.script(brief, req.duration_s, req.lang, req.tone)
+        return voiceover.prepare(brief, req.duration_s, req.lang, req.tone, vs, req.start_s)
     except RuntimeError as e:
         raise HTTPException(502, f"scriptul vocii a eșuat: {e}") from None
 
@@ -597,6 +606,11 @@ class VoiceoverRequest(BaseModel):
     bg: float = Field(default=0.35, ge=0, le=1)      # cât rămâne din sunetul original
     offset_s: float = Field(default=0.3, ge=0, le=30)
     voice_gain: float = Field(default=1.0, ge=0.2, le=3)
+    lang: str = "ro"
+    stability: float = Field(default=0.45, ge=0, le=1)
+    style: float = Field(default=0.3, ge=0, le=1)
+    speed: float = Field(default=1.0, ge=0.7, le=1.2)
+    fit: bool = True                                 # garantează că vocea încape (viteză / scurtare / atempo)
     output_bucket: str = "hookfactory-campaigns"
     output_key: str = Field(pattern=_OUT_KEY)
     voice_key: Optional[str] = Field(default=None, pattern=r"^[0-9a-f-]{36}/campaigns/cmp_[0-9a-f]{8}/voice/[A-Za-z0-9_.-]+\.mp3$")
@@ -612,6 +626,7 @@ def voiceover_endpoint(req: VoiceoverRequest):
         raise HTTPException(400, "worker-ul nu are ELEVENLABS_API_KEY")
     key = hashlib.sha256(json.dumps({"v": req.video_url.split("?")[0], "a": (req.audio_url or "").split("?")[0],
                                      "t": req.text, "voice": req.voice_id, "bg": req.bg, "o": req.offset_s,
+                                     "st": [req.stability, req.style, req.speed, req.fit],
                                      "g": req.voice_gain, "out": req.output_key}, sort_keys=True).encode()).hexdigest()[:20]
     with _JOBS_LOCK:
         for jid, j in JOBS.items():
@@ -627,19 +642,25 @@ def voiceover_endpoint(req: VoiceoverRequest):
         vid, voice, out = TMP / f"{job_id}_in.mp4", TMP / f"{job_id}_vo.mp3", TMP / f"{job_id}.mp4"
         try:
             urllib.request.urlretrieve(req.video_url, vid)
-            voice_key = None
+            voice_key, fit = None, None
             if req.audio_url:
                 urllib.request.urlretrieve(req.audio_url, voice)
             else:
                 JOBS[job_id]["phase"] = "tts"
-                voiceover.tts(req.text.strip(), req.voice_id, voice)
+                st = {"stability": req.stability, "style": req.style, "speed": req.speed}
+                if req.fit:
+                    room = max(1.5, voiceover.duration(vid) - req.offset_s - voiceover.TAIL_S)
+                    fit = voiceover.fit_tts(req.text.strip(), req.voice_id, voice, room, lang=req.lang, settings=st, work=TMP)
+                    JOBS[job_id]["fit"] = fit
+                else:
+                    voiceover.tts(req.text.strip(), req.voice_id, voice, **st)
                 if req.voice_key:
                     storage.put(voice, req.voice_key, content_type="audio/mpeg", bucket=req.output_bucket)
                     voice_key = req.voice_key
             JOBS[job_id]["phase"] = "mix"
             info = voiceover.mix(vid, voice, out, bg=req.bg, offset_s=req.offset_s, voice_gain=req.voice_gain)
             storage.put(out, req.output_key, content_type="video/mp4", bucket=req.output_bucket)
-            return {**info, "video_key": req.output_key, "bucket": req.output_bucket, "voice_key": voice_key}
+            return {**info, "video_key": req.output_key, "bucket": req.output_bucket, "voice_key": voice_key, "fit": fit}
         finally:
             for f in (vid, voice, out):
                 f.unlink(missing_ok=True)
