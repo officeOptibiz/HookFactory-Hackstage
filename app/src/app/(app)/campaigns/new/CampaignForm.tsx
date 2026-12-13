@@ -32,6 +32,31 @@ type Local = { id: string; file: File; url: string };
 type Mode = "upload" | "list";
 
 const ext = (f: File) => (f.name.split(".").pop() || f.type.split("/")[1] || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "");
+/** OpenAI și Kling acceptă doar png/jpeg/webp: restul (AVIF, SVG…) le convertim în browser înainte de upload. */
+async function toSupported(f: File): Promise<File> {
+  if (["image/png", "image/jpeg", "image/webp"].includes(f.type)) return f;
+  const url = URL.createObjectURL(f);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    let w = img.naturalWidth || 1024, h = img.naturalHeight || 1024;
+    const max = 2048;
+    if (Math.max(w, h) > max) { const k = max / Math.max(w, h); w = Math.round(w * k); h = Math.round(h * k); }
+    const c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    c.getContext("2d")!.drawImage(img, 0, 0, w, h);
+    const png = f.type === "image/svg+xml"; // logo-urile vectoriale își păstrează transparența
+    const blob = await new Promise<Blob | null>((r) => c.toBlob(r, png ? "image/png" : "image/jpeg", 0.92));
+    if (!blob) throw new Error("conversie eșuată");
+    return new File([blob], f.name.replace(/\.[^.]+$/, "") + (png ? ".png" : ".jpg"), { type: blob.type });
+  } catch {
+    throw new Error(`${f.name}: formatul nu poate fi convertit; folosește PNG, JPEG sau WebP.`);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 const hex8 = () => crypto.randomUUID().replace(/-/g, "").slice(0, 8);
 
 function useLocalFiles(multi: boolean) {
@@ -165,7 +190,9 @@ export function CampaignForm({ artists }: { artists: Artist[] }) {
       if (!u.user) throw new Error("Nu ești logat.");
       const uid = u.user.id;
 
-      const put = async (path: string, file: File) => {
+      const put = async (base: string, original: File) => {
+        const file = await toSupported(original);
+        const path = `${base}.${ext(file)}`;
         const { error } = await sb.storage.from(BUCKET).upload(path, file, { contentType: file.type, upsert: false });
         if (error) throw new Error(`${file.name}: ${error.message}`);
         uploaded.push(path);
@@ -185,7 +212,7 @@ export function CampaignForm({ artists }: { artists: Artist[] }) {
         setMsg({ text: "Salvez artistul…" });
         const a = await post("/api/artists", { name: artistName, is_self: isSelf });
         setMsg({ text: `Încarc ${photos.files.length} poze cu artistul…` });
-        const keys = await Promise.all(photos.files.map((p) => put(`${a.upload.prefix}${hex8()}.${ext(p.file)}`, p.file)));
+        const keys = await Promise.all(photos.files.map((p) => put(`${a.upload.prefix}${hex8()}`, p.file)));
         const ph = await post(`/api/artists/${a.artist.id}/photos`, { keys });
         uploaded.length = 0; // pozele artistului rămân în bibliotecă și dacă restul eșuează
         useArtistId = a.artist.id;
@@ -197,10 +224,10 @@ export function CampaignForm({ artists }: { artists: Artist[] }) {
       const base = `${uid}/campaigns/${id}`;
       setMsg({ text: "Încarc imaginile produsului…" });
       const assets: { kind: "product" | "logo"; key: string }[] = [];
-      for (const p of products.files) assets.push({ kind: "product", key: await put(`${base}/product/${hex8()}.${ext(p.file)}`, p.file) });
+      for (const p of products.files) assets.push({ kind: "product", key: await put(`${base}/product/${hex8()}`, p.file) });
       if (logo.files[0]) {
         setMsg({ text: "Încarc logo-ul…" });
-        assets.push({ kind: "logo", key: await put(`${base}/logo/logo.${ext(logo.files[0].file)}`, logo.files[0].file) });
+        assets.push({ kind: "logo", key: await put(`${base}/logo/logo`, logo.files[0].file) });
       }
 
       // 3. Campania

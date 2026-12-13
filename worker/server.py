@@ -492,7 +492,7 @@ def campaign_prompt_endpoint(req: CampaignPromptRequest):
     images = {"artist": art, "product": prod, "logo": logo[0] if logo else None}
     try:
         return campaign.video_prompt(brief, images, req.duration_s)
-    except RuntimeError as e:
+    except Exception as e:  # noqa: BLE001  (ex. OpenAI 400 pe o poză) → mesaj clar, nu 500 gol
         raise HTTPException(502, f"promptul campaniei a eșuat: {e}") from None
 
 

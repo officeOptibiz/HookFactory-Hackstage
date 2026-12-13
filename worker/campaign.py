@@ -4,8 +4,11 @@ regizat, shot cu shot, în formatul folosit pentru reclamele generate (Seedance 
 LLM-ul vede pozele (artist, produs, logo) prin URL-uri semnate, ca să descrie exact cum arată artistul,
 produsul și logo-ul. Un singur apel, cenți.
 """
+import base64
+import io
 import os
 from typing import Optional
+from urllib.parse import urlparse
 
 from llm import chat_json
 
@@ -111,7 +114,7 @@ def video_prompt(brief: dict, images: dict, duration: int = 20) -> dict:
             return
         content.append({"type": "text", "text": label})
         for u in urls:
-            content.append({"type": "image_url", "image_url": {"url": u, "detail": "auto"}})
+            content.append({"type": "image_url", "image_url": {"url": _vision_url(u), "detail": "auto"}})
 
     add(f"Photos of the artist ({', '.join(tags['artist'])}):", images.get("artist") or [])
     add(f"Photos of the product ({', '.join(tags['product'])}):", images.get("product") or [])
@@ -119,3 +122,29 @@ def video_prompt(brief: dict, images: dict, duration: int = 20) -> dict:
 
     return chat_json(SYSTEM, content, SCHEMA, name="campaign_prompt", check=lambda d: _check(d, duration, tags),
                      model=os.getenv("LLM_CREATIVE_MODEL", "gpt-5.4"))
+
+
+_OK_EXT = (".png", ".jpg", ".jpeg", ".webp", ".gif")
+
+
+def _vision_url(u: str) -> str:
+    """OpenAI vede doar png/jpeg/gif/webp: alte formate (AVIF, HEIC…) le convertim în JPEG (data URL)."""
+    if urlparse(u).path.lower().endswith(_OK_EXT):
+        return u
+    try:
+        import requests
+        from PIL import Image
+        try:
+            import pillow_heif
+            pillow_heif.register_heif_opener()
+        except ImportError:
+            pass
+        r = requests.get(u, timeout=30)
+        r.raise_for_status()
+        im = Image.open(io.BytesIO(r.content))
+        im.thumbnail((2048, 2048))
+        buf = io.BytesIO()
+        im.convert("RGB").save(buf, "JPEG", quality=90)
+        return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+    except Exception as e:  # noqa: BLE001
+        raise RuntimeError(f"o poză are un format nesuportat ({urlparse(u).path.rsplit('.', 1)[-1]}): {e}") from None
