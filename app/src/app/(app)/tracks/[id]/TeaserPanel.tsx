@@ -48,7 +48,9 @@ export function TeaserPanel({ trackId, artist }: { trackId: string; artist: stri
   const seg = (on: boolean) => ({ className: "btn btn-sm", style: on ? { borderColor: "var(--accent)", color: "var(--accent)" } : undefined });
 
   return (
-    <section className="card stack" style={{ padding: 24, gap: 14 }} aria-label="Teaser AI Twin">
+    // Not built yet: shown greyed out with a "coming soon" band, so the idea is visible but nothing runs.
+    <div className="soon-wrap">
+    <section className="card stack soon-off" style={{ padding: 24, gap: 14 }} aria-label="Teaser AI Twin (în curând)" inert>
       <div className="row-between" style={{ alignItems: "baseline" }}>
         <h2 className="h2">Teaser AI Twin</h2>
         <span className="sub">scriptul e gratuit · video-ul îl faci cu poza și vocea artistului (doar cu acordul lui)</span>
@@ -84,5 +86,7 @@ export function TeaserPanel({ trackId, artist }: { trackId: string; artist: stri
         </div>
       ) : null}
     </section>
+      <div className="soon-band" role="note">Insuficiente imagini · Coming soon</div>
+    </div>
   );
 }

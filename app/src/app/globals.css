@@ -381,3 +381,14 @@ button:disabled { cursor: not-allowed; opacity: .7; }
   .cmp-aside { position: static; }
 }
 @keyframes pulse { 50% { opacity: .35; } }
+
+/* Feature not built yet: greyed card + diagonal band corner to corner (Teaser AI Twin) */
+.soon-wrap { position: relative; overflow: hidden; border-radius: var(--radius, 16px); }
+.soon-off { filter: grayscale(1); opacity: .38; pointer-events: none; user-select: none; }
+.soon-band {
+  position: absolute; left: 50%; top: 50%; width: 160%; transform: translate(-50%, -50%) rotate(-7deg);
+  padding: 12px 0; text-align: center; font-family: var(--font-display, inherit); font-weight: 700;
+  font-size: 15px; letter-spacing: .14em; text-transform: uppercase; color: #0B0B10;
+  background: repeating-linear-gradient(135deg, var(--accent) 0 26px, #b7dc45 26px 52px);
+  box-shadow: 0 6px 24px rgba(0,0,0,.45); pointer-events: none;
+}
