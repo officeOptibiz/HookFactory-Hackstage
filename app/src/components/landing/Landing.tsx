@@ -33,13 +33,17 @@ const N_BARS = 72;
 const BAR_BASE = Array.from({ length: N_BARS }, (_, i) => 0.22 + 0.5 * Math.abs(Math.sin(i * 0.41) * Math.cos(i * 0.13)));
 const barColor = (i: number, near: number) => (near > 0.15 ? "var(--accent)" : i % 9 === 0 ? "var(--violet)" : "#2C2C36");
 
+// Cont demo pentru juriu: câmpurile vin precompletate, se intră direct.
+const DEMO_EMAIL = "test@optibiz.ro";
+const DEMO_PASSWORD = "test1234";
+
 export function Landing() {
   const rootRef = useRef<HTMLDivElement>(null);
   const eqRef = useRef<HTMLDivElement>(null);
   const raf = useRef(0);
   const last = useRef({ x: 0, y: 0 });
   const [sent, setSent] = useState(false);
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(DEMO_EMAIL);
   const fine = useRef(false); // pointer: fine (mouse), no reduced motion
 
   /**
@@ -95,7 +99,7 @@ export function Landing() {
   const py = (k: number) => `calc(var(--ny, 0) * ${k}px)`;
 
   const [mode, setMode] = useState<"signin" | "signup" | "magic">("signin");
-  const [password, setPassword] = useState("");
+  const [password, setPassword] = useState(DEMO_PASSWORD);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -200,14 +204,18 @@ export function Landing() {
                   </div>
                   <div className="row" role="tablist" aria-label="Mod de conectare" style={{ gap: 6 }}>
                     {([["signin", "Intră"], ["signup", "Cont nou"], ["magic", "Magic link"]] as const).map(([id, label]) => (
-                      <button key={id} type="button" role="tab" className="tab" aria-selected={mode === id} aria-pressed={mode === id} onClick={() => { setMode(id); setErr(null); setNote(null); }}>{label}</button>
+                      <button key={id} type="button" role="tab" className="tab" aria-selected={mode === id} aria-pressed={mode === id} onClick={() => {
+                        setMode(id); setErr(null); setNote(null);
+                        if (id === "signin") { setEmail(DEMO_EMAIL); setPassword(DEMO_PASSWORD); }
+                        else if (email === DEMO_EMAIL) { setEmail(""); setPassword(""); }
+                      }}>{label}</button>
                     ))}
                   </div>
-                  <label htmlFor="em" style={{ fontSize: 13, color: "var(--fg-3)", marginBottom: -8 }}>Email de lucru</label>
+                  <label htmlFor="em" style={{ fontSize: 13, color: "var(--fg-3)", marginBottom: -8 }}>Email de lucru{mode === "signin" ? <span style={{ color: "var(--fg-4)" }}> (demo: {DEMO_EMAIL})</span> : null}</label>
                   <input id="em" type="email" required autoComplete="email" className="input" style={{ height: 48, background: "var(--bg)", borderColor: "var(--line-3)", fontSize: 15 }} placeholder="nume@label.ro" value={email} onChange={(e) => setEmail(e.target.value)} />
                   {mode !== "magic" ? (
                     <>
-                      <label htmlFor="pw" style={{ fontSize: 13, color: "var(--fg-3)", marginBottom: -8 }}>Parolă</label>
+                      <label htmlFor="pw" style={{ fontSize: 13, color: "var(--fg-3)", marginBottom: -8 }}>Parolă{mode === "signin" ? <span style={{ color: "var(--fg-4)" }}> (demo: {DEMO_PASSWORD})</span> : null}</label>
                       <input id="pw" type="password" required minLength={8} autoComplete={mode === "signup" ? "new-password" : "current-password"} className="input" style={{ height: 48, background: "var(--bg)", borderColor: "var(--line-3)", fontSize: 15 }} placeholder={mode === "signup" ? "minim 8 caractere" : ""} value={password} onChange={(e) => setPassword(e.target.value)} />
                     </>
                   ) : null}
