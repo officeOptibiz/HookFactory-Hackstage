@@ -12,6 +12,7 @@ import threading
 import uuid
 import os
 import shutil
+import subprocess
 import tempfile
 import time
 import urllib.request
@@ -213,6 +214,13 @@ def render_endpoint(req: RenderRequest):
             raise HTTPException(500, f"randarea a eșuat: {str(e)[-500:]}") from None
         t2 = time.perf_counter()
         key = storage.put(out, f"clips/{req.track_id}/{req.clip_id}.mp4")
+        thumb_key = None
+        try:                                   # copertă JPG lângă mp4 (clips/<track>/<clip>.jpg); opțională
+            import thumbs
+            thumb_key = storage.put(thumbs.make(out, work / f"{req.clip_id}.jpg"),
+                                    f"clips/{req.track_id}/{req.clip_id}.jpg", content_type="image/jpeg")
+        except Exception as e:  # noqa: BLE001
+            print(f"! thumbnail {req.clip_id}: {e}", flush=True)
         print(f"render {req.clip_id} [{template}]: descărcare {int((t1 - t0) * 1000)} ms, "
               f"randare {info['render_ms']} ms, upload {int((time.perf_counter() - t2) * 1000)} ms", flush=True)
     finally:
@@ -221,7 +229,7 @@ def render_endpoint(req: RenderRequest):
     return {
         "id": req.clip_id, "track_id": req.track_id, "segment_id": req.segment.id,
         "concept_id": req.concept.get("id", ""), "template": template, "status": "PENDING_APPROVAL",
-        "storage_key": key, "duration_s": info["duration_s"], "width": 1080, "height": 1920,
+        "storage_key": key, "thumb_key": thumb_key, "duration_s": info["duration_s"], "width": 1080, "height": 1920,
         "subtitles": req.subtitles, "ai_generated_background": bool(ai_paths),
         "cost_usd": ai_cost,  # randarea e locală; costul e doar estimarea cadrelor Veo generate acum
         "render_ms": info["render_ms"], "buffer_post_id": None,
@@ -229,6 +237,26 @@ def render_endpoint(req: RenderRequest):
             "ai_windows": info.get("ai_windows")} if ai_paths else {}),
         "created_at": created.strftime("%Y-%m-%dT%H:%M:%SZ"), "updated_at": now,
     }
+
+
+class ThumbRequest(BaseModel):
+    video_url: str                                   # URL semnat al mp4-ului
+    key: str = Field(pattern=r"^clips/[A-Za-z0-9_-]{1,64}/[A-Za-z0-9_-]{1,64}\.jpg$")
+
+
+@app.post("/thumbnail", dependencies=[Depends(auth)])
+def thumbnail_endpoint(req: ThumbRequest):
+    """Coperta unui clip deja randat (pentru clipurile vechi) → {key}. ~1–2 s."""
+    import thumbs
+    TMP.mkdir(exist_ok=True)
+    out = TMP / f"thumb_{uuid.uuid4().hex[:10]}.jpg"
+    try:
+        thumbs.make(req.video_url, out)
+        return {"key": storage.put(out, req.key, content_type="image/jpeg")}
+    except (RuntimeError, subprocess.TimeoutExpired) as e:
+        raise HTTPException(502, str(e)[-300:]) from None
+    finally:
+        out.unlink(missing_ok=True)
 
 
 def make_ai_shots(track_id, concept, words, spec, work):

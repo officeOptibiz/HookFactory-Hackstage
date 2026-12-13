@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AutoRefresh } from "@/components/ClipGrid";
+import { ClipThumb } from "@/components/ClipThumb";
 import { PageHead } from "@/components/ui";
 import { getClipGallery } from "@/lib/data";
 
@@ -30,7 +31,7 @@ export default async function ClipsGalleryPage() {
                   const c = t.preview[i];
                   return (
                     <span key={i} style={{ background: c ? "#000" : t.cover }}>
-                      {c?.video ? <video src={`${c.video}#t=0.8`} preload="metadata" muted playsInline /> : null}
+                      {c?.video ? <ClipThumb video={c.video} /> : null}
                     </span>
                   );
                 })}

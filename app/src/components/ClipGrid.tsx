@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import type { ClipTile } from "@/lib/view";
+import { ClipThumb } from "./ClipThumb";
 
 const STATUS: Record<string, { text: string; color: string }> = {
   RENDERING: { text: "în randare", color: "var(--cyan)" },
@@ -62,7 +63,7 @@ export function ClipGrid({ clips, narrow, canDelete }: { clips: ClipTile[]; narr
             >
               {c.video ? (
                 <>
-                  <video src={`${c.video}#t=0.8`} preload="metadata" muted playsInline />
+                  <ClipThumb video={c.video} alt={c.title} />
                   <span className="clip-tile-play" aria-hidden="true">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="#fff"><path d="M8 5v14l11-7z" /></svg>
                   </span>

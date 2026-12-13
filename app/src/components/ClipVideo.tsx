@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { thumbOf } from "./ClipThumb";
 
 /** Rendered 9:16 clip over the phone mock-up; renders nothing if the file is not available. */
 export function ClipVideo({ src }: { src?: string }) {
@@ -11,6 +12,7 @@ export function ClipVideo({ src }: { src?: string }) {
     <video
       key={src}
       src={src}
+      poster={thumbOf(src)}
       controls
       playsInline
       preload="metadata"
