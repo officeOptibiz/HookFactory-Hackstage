@@ -339,7 +339,12 @@ function Panel({ trackId, concepts, hooks, conceptState, assetCount, preset }: {
                 <label className="row" style={{ gap: 6 }}><input type="checkbox" checked={style.beat_zoom !== false} onChange={(e) => set({ beat_zoom: e.target.checked ? undefined : false })} />Zoom pe beat</label>
                 <label className="row" style={{ gap: 6 }}><input type="checkbox" checked={style.header !== false} onChange={(e) => set({ header: e.target.checked ? undefined : false })} />Titlu / casetă concept</label>
               </div>
-              <div className="c-muted" style={{ fontSize: 12 }}>POV are implicit <b>fără versuri</b> (doar caseta POV); alege „Pe cuvânt” ca să apară.</div>
+              <div className="c-muted" style={{ fontSize: 12 }}>POV are implicit <b>fără versuri</b> (doar caseta POV); alege „Pe cuvânt” ca să apară. „Poziție” mută versurile; la POV fără versuri mută caseta.</div>
+              {style.header === false && (style.lyrics === "none" || !style.lyrics) ? (
+                <div role="alert" className="c-amber" style={{ fontSize: 12, color: "var(--amber)" }}>
+                  Fără titlu și {style.lyrics === "none" ? "fără versuri" : "cu versurile implicite"}: la POV clipul iese <b>fără niciun text</b>. Bifează „Titlu / casetă concept” sau alege versuri.
+                </div>
+              ) : null}
             </div>
           </details>
         </section>

@@ -65,6 +65,7 @@ class Look:
         if font_key == "poppins" and template_style == "montage":
             self.font_text = self.font_display          # montajul: implicit Anton, mare
         pos = st.get("position")
+        self.pos = pos if pos in LYRICS_Y else None
         default_y = {"karaoke": 1180, "pov": 1300, "montage": 1000}[template_style]
         self.lyrics_y = LYRICS_Y.get(pos, default_y)
         self.progress = bool(st.get("progress_bar", True))
@@ -265,7 +266,10 @@ def draw_header(d, text, style, lk):
         box_h = lh * len(lines) + 56
         widths = [f.getlength(" ".join(l)) for l in lines]
         box_w = int(max(widths)) + 72
-        x0, y0 = CX - box_w // 2, 300
+        # fără versuri, „Poziție” mută caseta (cu versuri, poziția e a versurilor și caseta rămâne sus)
+        pos = lk.pos if lk.lyrics == "none" else None
+        y0 = {"middle": 960 - box_h // 2, "bottom": 1480 - box_h}.get(pos, 300)
+        x0 = CX - box_w // 2
         d.rounded_rectangle([x0, y0, x0 + box_w, y0 + box_h], radius=28, fill=(255, 255, 255, 240))
         for k, l in enumerate(lines):
             t = " ".join(l)
