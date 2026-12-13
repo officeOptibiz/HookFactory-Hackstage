@@ -2,21 +2,44 @@
 
 ElevenLabs (cheia: ELEVENLABS_API_KEY pe worker):
   GET  https://api.elevenlabs.io/v2/voices                     → vocile contului (premade + clonate)
-  POST https://api.elevenlabs.io/v1/text-to-speech/{voice_id}  → mp3 (model ELEVENLABS_MODEL, implicit
-       eleven_multilingual_v2: română, engleză, spaniolă …)
+  POST https://api.elevenlabs.io/v1/text-to-speech/{voice_id}  → mp3 (model ELEVENLABS_MODEL, implicit eleven_v4)
+
+Eleven v4 (și v3): stările se scriu în text ca taguri audio în engleză, în paranteze pătrate, înaintea replicii:
+„[warmly] [softly] Mă întorc aici. [short pause] …”. Nu are SSML și nici setările style / speed; pauzele sunt
+taguri ([pause], [short pause], [long pause]). Pentru modelele vechi (eleven_multilingual_v2) tagurile se scot.
 
 Mixarea (ffmpeg): sunetul original al video-ului coboară la `bg` (0–1) și se mai „înmoaie” cât vorbește vocea
 (sidechain ducking); vocea pornește la `offset_s`. Imaginea se copiază neatinsă; durata rămâne a video-ului.
 """
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
 
 import requests
 
 API = "https://api.elevenlabs.io"
-MODEL = os.getenv("ELEVENLABS_MODEL", "eleven_multilingual_v2")
+MODEL = os.getenv("ELEVENLABS_MODEL", "eleven_v4")
+TAG = re.compile(r"\[([^\[\]]{1,40})\]")
+PAUSE_S = {"pause": 0.5, "short pause": 0.3, "long pause": 1.0}
+
+
+def tagged(model=None):
+    """Modelul înțelege taguri audio ([whispers], [excited] …)?"""
+    return (model or MODEL).startswith(("eleven_v3", "eleven_v4"))
+
+
+def strip_tags(text):
+    return re.sub(r"\s{2,}", " ", TAG.sub(" ", text)).strip()
+
+
+def spoken_words(text):
+    return len(strip_tags(text).split())
+
+
+def pause_s(text):
+    return sum(PAUSE_S.get(m.strip().lower(), 0.0) for m in TAG.findall(text))
 
 
 def _key():
@@ -47,13 +70,15 @@ def voices():
 
 
 def tts(text, voice_id, out, stability=0.45, similarity=0.8, style=0.3, speed=1.0):
-    """Text → mp3 (44.1 kHz, 128 kbps). Costă caractere din contul ElevenLabs. speed: 0.7–1.2."""
+    """Text → mp3 (44.1 kHz, 128 kbps). Costă caractere din contul ElevenLabs.
+    v4/v3: tagurile rămân în text, doar stability + similarity; altfel tagurile se scot și se trimit style/speed."""
+    vs = {"stability": round(min(1.0, max(0.0, stability)), 2), "similarity_boost": similarity, "use_speaker_boost": True}
+    if not tagged():
+        text = strip_tags(text)
+        vs.update(style=style, speed=round(min(1.2, max(0.7, speed)), 2))
     r = requests.post(f"{API}/v1/text-to-speech/{voice_id}", headers={**_h(), "Accept": "audio/mpeg"},
                       params={"output_format": "mp3_44100_128"},
-                      json={"text": text, "model_id": MODEL,
-                            "voice_settings": {"stability": stability, "similarity_boost": similarity,
-                                               "style": style, "use_speaker_boost": True,
-                                               "speed": round(min(1.2, max(0.7, speed)), 2)}},
+                      json={"text": text, "model_id": MODEL, "voice_settings": vs},
                       timeout=180)
     if r.status_code >= 400:
         raise RuntimeError(f"ElevenLabs TTS {r.status_code}: {r.text[:300]}")
@@ -118,35 +143,49 @@ WPS = {"ro": 2.3, "en": 2.5, "es": 2.6, "fr": 2.5, "it": 2.5, "de": 2.2}   # cuv
 TAIL_S = 1.0          # ultima secundă rămâne liberă (logo / packshot)
 
 PREP_SYSTEM = """Ești regizorul de voce al unei reclame video scurte în care apare un artist muzical cu un produs.
-Pregătești TOT ce trebuie pentru ElevenLabs, ca vocea să sune ca o reclamă reală și să încapă exact pe clip.
+Pregătești TOT ce trebuie pentru ElevenLabs v4, ca vocea să sune ca un actor bun într-o reclamă reală și să încapă
+exact pe clip.
 
-1. `script`: textul citit, în limba cerută. Fraze scurte, naturale, fără clișee goale („descoperă”, „experiența
-   supremă”). Produsul și brandul numite o dată, spre final; ultima frază e un îndemn concret sau semnătura brandului.
-   Fără indicații de regie, emoji sau ghilimele. Cel mult `maxim_cuvinte` cuvinte (calculat pe durata disponibilă).
-   Dacă există `regie_video` (shot list cu timpi), ritmul textului urmează cadrele: frazele cad pe momentele
-   artistului, numele produsului pe cadrul cu produsul.
-2. `tts_text`: același text pregătit pentru citire: numerele și simbolurile scrise în litere, abrevierile desfăcute,
-   numele de brand străine scrise cum se pronunță în limba vocii doar dacă altfel ar fi citite greșit, virgule și
-   puncte unde vrei respirații, „—” pentru o pauză scurtă. Fără SSML, fără taguri.
-3. `voce`: dintre `voci_disponibile`, alege voice_id-ul care se potrivește cel mai bine cu artistul și brandul
-   (genul vocii ca al artistului dacă vorbește în numele lui, altfel ce cere tonul) și explică pe scurt de ce.
+1. `replici`: textul împărțit în replici scurte (o frază sau o jumătate de frază fiecare), în limba cerută.
+   Fraze naturale, fără clișee goale („descoperă”, „experiența supremă”). Produsul și brandul numite o dată, spre
+   final; ultima replică e un îndemn concret sau semnătura brandului. Fără emoji sau ghilimele.
+   Totalul cuvintelor rostite: cel mult `maxim_cuvinte`. Dacă există `regie_video` (shot list cu timpi), replicile
+   urmează cadrele: momentele artistului, apoi numele produsului pe cadrul cu produsul.
+   Text pregătit pentru citire: numere și simboluri în litere, abrevieri desfăcute, nume străine scrise cum se
+   pronunță în limba vocii doar dacă altfel ar fi citite greșit; virgule și puncte unde vrei respirații.
+2. Pentru FIECARE replică, `stari`: 1–3 taguri audio ElevenLabs, în ENGLEZĂ, fără paranteze (le pun eu), care spun
+   CUM se rostește replica: emoția și intenția momentului din reclamă, cum trece emoția de la o replică la alta.
+   Doar despre voce:
+   - emoție / atitudine: warmly, tenderly, nostalgic, dreamy, confident, playful, mischievously, excited, proud,
+     hopeful, sincere, seductive, calm, amused, in awe;
+   - cum vorbește: softly, whispers, quietly, breathy, slowly, intimate, matter-of-fact, smiling, low voice;
+   - reacții (rar, cel mult una-două în toată reclama, doar unde e firesc): sighs, exhales, soft laugh, chuckles;
+   - pauze, ca tag separat când vrei liniște înainte de replică: short pause, pause, long pause.
+   Interzis: acțiuni fizice sau decor (standing, walking, music, wind, applause), efecte sonore, SSML.
+   Tagurile pot fi și descriptive scurte („warm, low voice”), cel mult 4 cuvinte fiecare.
+   `nota`: 3–8 cuvinte în română despre intenția replicii (pentru om, nu se citește).
+3. `voce`: dintre `voci_disponibile`, voice_id-ul potrivit cu artistul și brandul (vocea artistului dacă există și
+   textul e la persoana întâi, altfel genul vocii după artist / ton). Explică pe scurt în `de_ce_vocea`.
    Dacă lista e goală, întoarce "".
-4. `setari`: stability 0.3–0.7 (mai mic = mai expresiv), style 0–0.6, speed 0.9–1.1.
-5. `start_s`: la ce secundă din video să înceapă vocea (de obicei 0.3–1.5, după primul cadru).
+4. `stability` 0.2–0.6 (mic = mai expresiv, emoțiile din taguri ies mai tare; ~0.5 natural).
+5. `start_s`: la ce secundă din video începe vocea (de obicei 0.3–1.5, după primul cadru).
 Întorci JSON după schemă."""
 
 PREP_SCHEMA = {
     "type": "object", "additionalProperties": False,
-    "required": ["script", "tts_text", "voce", "de_ce_vocea", "setari", "start_s", "secunde_estimate"],
+    "required": ["replici", "voce", "de_ce_vocea", "stability", "start_s", "secunde_estimate"],
     "properties": {
-        "script": {"type": "string"}, "tts_text": {"type": "string"},
+        "replici": {"type": "array", "minItems": 1, "maxItems": 12, "items": {
+            "type": "object", "additionalProperties": False, "required": ["stari", "text", "nota"],
+            "properties": {"stari": {"type": "array", "maxItems": 3, "items": {"type": "string"}},
+                           "text": {"type": "string"}, "nota": {"type": "string"}}}},
         "voce": {"type": "string"}, "de_ce_vocea": {"type": "string"},
-        "setari": {"type": "object", "additionalProperties": False, "required": ["stability", "style", "speed"],
-                   "properties": {"stability": {"type": "number"}, "style": {"type": "number"},
-                                  "speed": {"type": "number"}}},
-        "start_s": {"type": "number"}, "secunde_estimate": {"type": "number"},
+        "stability": {"type": "number"}, "start_s": {"type": "number"}, "secunde_estimate": {"type": "number"},
     },
 }
+
+_BANNED = re.compile(r"\b(music|wind|applause|standing|walking|sitting|pacing|grinning|footsteps|sfx|sound|background)\b", re.I)
+_TAG_OK = re.compile(r"^[a-z][a-z ,'-]{1,38}$")
 
 
 def _creative():
@@ -158,8 +197,37 @@ def max_words(room_s, lang="ro"):
     return max(5, int(room_s * WPS.get(lang, 2.4) * 0.95))
 
 
+def clean_tag(t):
+    return re.sub(r"\s+", " ", t.strip().strip("[]").lower())
+
+
+def build_text(replici):
+    """Replicile cu stările → textul pentru ElevenLabs v4: „[warmly] [softly] Replica. [short pause] [proud] …”"""
+    parts = []
+    for r in replici:
+        tags = " ".join(f"[{clean_tag(t)}]" for t in r.get("stari", []) if clean_tag(t))
+        parts.append(f"{tags} {r['text'].strip()}".strip())
+    return " ".join(parts)
+
+
+def _effective_words(text, lang):
+    """cuvinte rostite + pauzele din taguri convertite în „cuvinte” (pentru încadrare)."""
+    return spoken_words(text) + pause_s(text) * WPS.get(lang, 2.4)
+
+
+def _tag_problem(replici):
+    for r in replici:
+        for t in r["stari"]:
+            c = clean_tag(t)
+            if not _TAG_OK.match(c) or len(c.split()) > 4:
+                return f"Tag invalid „{t}”: engleză, litere mici, cel mult 4 cuvinte, fără paranteze."
+            if _BANNED.search(c):
+                return f"Tag „{t}” nu e despre voce (fără acțiuni, decor, muzică sau efecte)."
+    return None
+
+
 def prepare(brief, video_s, lang="ro", tone=None, voices_list=None, start_s=None):
-    """→ {script, tts_text, voce, de_ce_vocea, setari, start_s, secunde_estimate, maxim_cuvinte, room_s}"""
+    """→ {replici, tts_text, script, voce, de_ce_vocea, setari, start_s, secunde_estimate, maxim_cuvinte, room_s, model}"""
     from llm import chat_json
     start = 0.6 if start_s is None else start_s
     room = max(2.0, video_s - start - TAIL_S)
@@ -172,33 +240,39 @@ def prepare(brief, video_s, lang="ro", tone=None, voices_list=None, start_s=None
                        "ton": tone, "maxim_cuvinte": mw, "voci_disponibile": vs}, ensure_ascii=False)
 
     def check(d):
-        n = len(d["tts_text"].split())
+        n = _effective_words(build_text(d["replici"]), lang)
         if n > mw:
-            return f"Prea lung: {n} cuvinte, maxim {mw}."
+            return f"Prea lung: {n:.0f} cuvinte (cu pauzele), maxim {mw}."
+        if any(not r["stari"] for r in d["replici"]):
+            return "Fiecare replică are cel puțin o stare."
         if ids and d["voce"] not in ids:
             return "`voce` trebuie să fie un voice_id din voci_disponibile."
-        return None
+        return _tag_problem(d["replici"])
 
     d = chat_json(PREP_SYSTEM, user, PREP_SCHEMA, name="voiceover_prep", check=check, retries=3, **_creative())
-    st = d["setari"]
-    d["setari"] = {"stability": min(0.8, max(0.2, st["stability"])), "style": min(0.7, max(0.0, st["style"])),
-                   "speed": min(1.15, max(0.85, st["speed"]))}
+    for r in d["replici"]:
+        r["stari"] = [clean_tag(t) for t in r["stari"] if clean_tag(t)]
+    d["tts_text"] = build_text(d["replici"])
+    d["script"] = strip_tags(d["tts_text"])
+    d["setari"] = {"stability": round(min(0.8, max(0.1, d.pop("stability"))), 2), "style": 0.0, "speed": 1.0}
     d["start_s"] = round(min(max(0.0, d["start_s"]), max(0.0, video_s - 3)), 1) if start_s is None else start_s
-    d["maxim_cuvinte"], d["room_s"] = mw, round(video_s - d["start_s"] - TAIL_S, 1)
+    d["maxim_cuvinte"], d["room_s"], d["model"] = mw, round(video_s - d["start_s"] - TAIL_S, 1), MODEL
     return d
 
 
 def shorten(text, words, lang="ro"):
-    """Același mesaj în cel mult `words` cuvinte (produsul, brandul și îndemnul rămân)."""
+    """Același mesaj în cel mult `words` cuvinte rostite; tagurile de stare [..] rămân la replicile păstrate."""
     from llm import chat_json
     schema = {"type": "object", "additionalProperties": False, "required": ["tts_text"],
               "properties": {"tts_text": {"type": "string"}}}
-    sys_ = ("Scurtează textul de voiceover la cel mult N cuvinte, în aceeași limbă, păstrând numele produsului, "
-            "brandul și îndemnul final; același stil de citire (numere în litere, pauze cu virgule și „—”). JSON.")
+    sys_ = ("Scurtează textul de voiceover la cel mult N cuvinte rostite (tagurile din paranteze pătrate nu se "
+            "numără), în aceeași limbă. Păstrează numele produsului, brandul și îndemnul final, și tagurile de stare "
+            "în engleză, în paranteze pătrate, înaintea replicilor păstrate (poți scoate pauze). Același stil de "
+            "citire (numere în litere). JSON.")
 
     def check(d):
-        n = len(d["tts_text"].split())
-        return f"{n} cuvinte, maxim {words}." if n > words else None
+        n = _effective_words(d["tts_text"], lang)
+        return f"{n:.0f} cuvinte (cu pauzele), maxim {words}." if n > words else None
 
     return chat_json(sys_, json.dumps({"N": words, "limba": lang, "text": text}, ensure_ascii=False), schema,
                      name="voiceover_scurt", check=check, retries=3, **_creative())["tts_text"]
@@ -217,16 +291,19 @@ def fit_tts(text, voice_id, out, room_s, lang="ro", settings=None, max_calls=3, 
         calls += 1
         trim_silence(raw, trimmed)
         d = duration(trimmed)
-        print(f"voiceover: încercarea {calls}: {d:.2f}s / {room_s:.2f}s · viteză {st['speed']:.2f} · {len(text.split())} cuvinte", flush=True)
+        print(f"voiceover: încercarea {calls}: {d:.2f}s / {room_s:.2f}s · {MODEL} · {spoken_words(text)} cuvinte", flush=True)
         if d <= room_s or calls >= max_calls:
             break
         need = st["speed"] * d / room_s * 1.03
-        if need <= 1.2:
+        if not tagged() and need <= 1.2:              # v2: viteza din ElevenLabs
             st["speed"] = round(need, 2)
-        else:                                         # nici la 1.2 nu încape: text mai scurt
-            words = max(4, int(len(text.split()) * room_s / d * 0.9))
+        elif d / room_s <= 1.12 and calls >= 1 and tagged():
+            break                                     # v4: o depășire mică o rezolvă atempo, fără altă generare
+        else:                                         # text mai scurt (tagurile rămân)
+            words = max(4, int(_effective_words(text, lang) * room_s / d * 0.9))
             text, shortened = shorten(text, words, lang), True
-            st["speed"] = min(1.1, max(st["speed"], 1.0))
+            if not tagged():
+                st["speed"] = min(1.1, max(st["speed"], 1.0))
     factor = d / room_s if d > room_s else 1.0
     if 1.0 < factor <= 1.12:
         tempo(trimmed, out, factor)
@@ -235,7 +312,7 @@ def fit_tts(text, voice_id, out, room_s, lang="ro", settings=None, max_calls=3, 
         Path(out).write_bytes(trimmed.read_bytes())
     for f in (raw, trimmed):
         f.unlink(missing_ok=True)
-    return {"voice_s": round(d, 2), "room_s": round(room_s, 2), "speed": st["speed"], "calls": calls, "text": text,
+    return {"voice_s": round(d, 2), "room_s": round(room_s, 2), "speed": 1.0 if tagged() else st["speed"], "model": MODEL, "calls": calls, "text": text,
             "shortened": shortened, "tempo": round(factor, 3) if factor > 1.0 else 1.0, "fits": d <= room_s + 0.05}
 
 
