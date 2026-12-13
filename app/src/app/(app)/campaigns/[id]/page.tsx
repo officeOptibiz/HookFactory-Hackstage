@@ -39,7 +39,7 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
       <div className="cmp-layout">
         <div className="stack" style={{ gap: 16 }}>
           <Suspense>
-            <CampaignVideoPanel id={c.id} status={c.status} error={error} videoUrl={outputs[0]?.url ?? null} canRecover={typeof c.result?.request_id === "string" || typeof c.result?.job_id === "string"} />
+            <CampaignVideoPanel id={c.id} status={c.status} error={error} videoUrl={outputs[0]?.url ?? null} poster={outputs[0] ? `/api/campaign-videos/${outputs[0].id}/thumb` : null} canRecover={typeof c.result?.request_id === "string" || typeof c.result?.job_id === "string"} />
           </Suspense>
           {outputs.length ? (
             <VoiceoverPanel
@@ -87,7 +87,7 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
               <div className="grid-auto" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))" }}>
                 {outputs.map((o) => (
                   <div key={o.id} className="stack-sm">
-                    {o.url ? <video src={o.url} controls playsInline preload="metadata" style={{ width: "100%", borderRadius: 10, background: "#000" }} /> : null}
+                    {o.url ? <video src={o.url} poster={`/api/campaign-videos/${o.id}/thumb`} controls playsInline preload="metadata" style={{ width: "100%", borderRadius: 10, background: "#000" }} /> : null}
                     <div className="row-between" style={{ gap: 8 }}>
                       {o.status ? <span className={`pill pill-mono pill-plain ${VIDEO_STATE[o.status]?.cls ?? "pill-grey"}`}>{VIDEO_STATE[o.status]?.label ?? o.status}</span> : <span />}
                       {o.url ? <a className="sub" href={o.url} download>Descarcă mp4</a> : null}
