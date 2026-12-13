@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { campaignThumb, ClipThumb } from "@/components/ClipThumb";
 import { ShareLink } from "@/components/ShareLink";
 import { PageHead, Tile } from "@/components/ui";
 import type { CampaignReviewItem } from "@/lib/campaign-review";
@@ -88,7 +89,7 @@ export function CampaignApprovalDesk({ campaigns, initial, focus }: { campaigns:
           {shown.map((q, k) => (
             <button key={q.assetId} type="button" className="queue-item" aria-pressed={q.assetId === cur.assetId} onClick={() => { setSelId(q.assetId); setError(null); setComment(""); }}>
               <span className="queue-thumb" style={{ background: "#000", overflow: "hidden", position: "relative" }}>
-                {q.video ? <video src={`${q.video}#t=1`} preload="metadata" muted playsInline style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : null}
+                {q.video ? <ClipThumb video={q.video} thumb={campaignThumb(q.assetId)} /> : null}
               </span>
               <span className="stack-sm" style={{ gap: 4, minWidth: 0 }}>
                 <span style={{ fontSize: 14, fontWeight: 500 }}>Video {shown.length - k}</span>
@@ -101,7 +102,7 @@ export function CampaignApprovalDesk({ campaigns, initial, focus }: { campaigns:
 
         <section aria-label="Preview" className="approve-preview">
           <div className="phone" style={{ background: "#000" }}>
-            {cur.video ? <video key={cur.assetId} src={cur.video} controls playsInline preload="metadata" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "contain", zIndex: 3 }} /> : null}
+            {cur.video ? <video key={cur.assetId} src={cur.video} poster={campaignThumb(cur.assetId)} controls playsInline preload="metadata" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "contain", zIndex: 3 }} /> : null}
             <div className="phone-tag" style={{ zIndex: 4 }}>{cur.ratio} · {cur.duration} · {cur.resolution}</div>
           </div>
         </section>

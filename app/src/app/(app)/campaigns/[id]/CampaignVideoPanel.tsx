@@ -35,7 +35,7 @@ const shortUrl = (u: string) => {
  * Lansarea video-ului: regia (OpenAI) → Kling prin Higgsfield cu toate pozele ca referințe → mp4 în bucket.
  * Pornește singur după „Creează campania” (?launch=1). În mod test arată exact ce ar pleca la Higgsfield.
  */
-export function CampaignVideoPanel({ id, status: initialStatus, error: initialError, videoUrl, canRecover }: { id: string; status: CampaignStatus; error: string | null; videoUrl: string | null; canRecover: boolean }) {
+export function CampaignVideoPanel({ id, status: initialStatus, error: initialError, videoUrl, poster, canRecover }: { id: string; status: CampaignStatus; error: string | null; videoUrl: string | null; poster?: string | null; canRecover: boolean }) {
   const router = useRouter();
   const params = useSearchParams();
   const [status, setStatus] = useState<CampaignStatus>(initialStatus);
@@ -126,7 +126,7 @@ export function CampaignVideoPanel({ id, status: initialStatus, error: initialEr
       </div>
 
       {videoUrl && status === "READY" ? (
-        <video src={videoUrl} controls playsInline style={{ width: "100%", maxHeight: 640, borderRadius: 12, background: "#000" }} />
+        <video src={videoUrl} poster={poster ?? undefined} controls playsInline style={{ width: "100%", maxHeight: 640, borderRadius: 12, background: "#000" }} />
       ) : null}
 
       {phase !== "idle" ? (

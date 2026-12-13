@@ -11,6 +11,7 @@ import json
 import threading
 import uuid
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -239,20 +240,43 @@ def render_endpoint(req: RenderRequest):
     }
 
 
+_THUMB_KEYS = {
+    None: re.compile(r"^clips/[A-Za-z0-9_-]{1,64}/[A-Za-z0-9_-]{1,64}\.jpg$"),
+    "hookfactory-campaigns": re.compile(r"^[0-9a-f-]{36}/campaigns/cmp_[0-9a-f]{8}/output/[A-Za-z0-9_.-]+\.jpg$"),
+}
+
+
 class ThumbRequest(BaseModel):
     video_url: str                                   # URL semnat al mp4-ului
-    key: str = Field(pattern=r"^clips/[A-Za-z0-9_-]{1,64}/[A-Za-z0-9_-]{1,64}\.jpg$")
+    key: str = Field(max_length=200)                 # clips/<track>/<clip>.jpg sau .../campaigns/<cmp>/output/<x>.jpg
+    bucket: Optional[Literal["hookfactory-campaigns"]] = None   # implicit: bucketul clipurilor (S3_BUCKET)
+
+
+def _thumb_next_to(video_path, key, bucket=None):
+    """Copertă JPG lângă un mp4 abia salvat (aceeași cheie, .jpg). Nu oprește nimic dacă eșuează."""
+    try:
+        import thumbs
+        jpg = Path(video_path).with_suffix(".jpg")
+        storage.put(thumbs.make(video_path, jpg), key[:-4] + ".jpg", content_type="image/jpeg", bucket=bucket)
+        jpg.unlink(missing_ok=True)
+        return key[:-4] + ".jpg"
+    except Exception as e:  # noqa: BLE001
+        print(f"! thumbnail {key}: {e}", flush=True)
+        return None
 
 
 @app.post("/thumbnail", dependencies=[Depends(auth)])
 def thumbnail_endpoint(req: ThumbRequest):
     """Coperta unui clip deja randat (pentru clipurile vechi) → {key}. ~1–2 s."""
     import thumbs
+    if not _THUMB_KEYS[req.bucket].match(req.key):
+        raise HTTPException(422, "cheie de thumbnail nepermisă")
     TMP.mkdir(exist_ok=True)
     out = TMP / f"thumb_{uuid.uuid4().hex[:10]}.jpg"
     try:
         thumbs.make(req.video_url, out)
-        return {"key": storage.put(out, req.key, content_type="image/jpeg")}
+        storage.put(out, req.key, content_type="image/jpeg", bucket=req.bucket)
+        return {"key": req.key}
     except (RuntimeError, subprocess.TimeoutExpired) as e:
         raise HTTPException(502, str(e)[-300:]) from None
     finally:
@@ -535,6 +559,7 @@ def campaign_video_endpoint(req: CampaignVideoRequest):
                     _save_job(job_id)
             res = kling.generate(body, out, on_status=on_status)
             storage.put(out, req.output_key, content_type="video/mp4", bucket=req.output_bucket)
+            _thumb_next_to(out, req.output_key, req.output_bucket)
             print(f"campaign-video {req.campaign_id}: {res}", flush=True)
             return {**res, "video_key": req.output_key, "bucket": req.output_bucket, "body": body}
         finally:
@@ -566,6 +591,7 @@ def campaign_video_recover(req: CampaignRecoverRequest):
         try:
             res = kling.fetch(req.request_id, out, timeout=900, on_status=lambda st: JOBS[job_id].update(st))
             storage.put(out, req.output_key, content_type="video/mp4", bucket=req.output_bucket)
+            _thumb_next_to(out, req.output_key, req.output_bucket)
             return {**res, "video_key": req.output_key, "bucket": req.output_bucket, "recovered": True}
         finally:
             out.unlink(missing_ok=True)
@@ -688,6 +714,7 @@ def voiceover_endpoint(req: VoiceoverRequest):
             JOBS[job_id]["phase"] = "mix"
             info = voiceover.mix(vid, voice, out, bg=req.bg, offset_s=req.offset_s, voice_gain=req.voice_gain)
             storage.put(out, req.output_key, content_type="video/mp4", bucket=req.output_bucket)
+            _thumb_next_to(out, req.output_key, req.output_bucket)
             return {**info, "video_key": req.output_key, "bucket": req.output_bucket, "voice_key": voice_key, "fit": fit}
         finally:
             for f in (vid, voice, out):

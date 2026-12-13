@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { ClipThumb } from "@/components/ClipThumb";
+import { campaignThumb, ClipThumb } from "@/components/ClipThumb";
 
 type Channel = { id: string; name: string; service: string; isDisconnected: boolean };
 type Clip = {
@@ -70,7 +70,7 @@ function PublishRow({ clip, channels }: { clip: Clip; channels: Channel[] }) {
   return (
     <article className="publish-row">
       <div className="publish-thumb" style={{ background: clip.video ? "#000" : clip.bg }}>
-        {clip.video ? <ClipThumb video={clip.video} style={{ position: "absolute", inset: 0 }} /> : <span>{clip.overlay}</span>}
+        {clip.video ? <ClipThumb video={clip.video} thumb={clip.campaign ? campaignThumb(clip.id) : undefined} style={{ position: "absolute", inset: 0 }} /> : <span>{clip.overlay}</span>}
       </div>
       <div className="stack-sm" style={{ flex: 1, minWidth: 0, gap: 8 }}>
         <div>

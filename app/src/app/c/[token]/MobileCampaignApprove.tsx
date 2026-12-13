@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { thumbOf } from "@/components/ClipThumb";
 import { Logo } from "@/components/Icon";
 import { sendCampaignDecision } from "@/app/(app)/approvals/CampaignApprovalDesk";
 import type { CampaignMobileReview } from "@/lib/campaign-review";
@@ -41,7 +42,7 @@ export function MobileCampaignApprove({ token, review }: { token: string; review
       </div>
 
       <div className="phone mobile-clip" style={{ background: "#000" }}>
-        <video src={review.video} controls playsInline preload="metadata" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "contain", zIndex: 3 }} />
+        <video src={review.video} poster={thumbOf(review.video)} controls playsInline preload="metadata" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "contain", zIndex: 3 }} />
         <div className="phone-tag" style={{ fontSize: 10, color: "#B9B3E0", zIndex: 4 }}>{review.ratio} · {review.duration} · generat cu AI</div>
       </div>
 
