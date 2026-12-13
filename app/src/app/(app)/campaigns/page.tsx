@@ -11,10 +11,14 @@ export const dynamic = "force-dynamic";
 
 export default async function CampaignsPage() {
   const campaigns = await listCampaigns();
+  const pending = campaigns.reduce((n, c) => n + c.pending_count, 0);
 
   return (
     <div className="stack main-wide" style={{ gap: 24 }}>
       <PageHead crumb="Artist × brand" title="Campanii">
+        <Link href="/approvals?tip=campanii" className="btn">
+          Aprobări{pending ? <span className="pill pill-mono pill-amber" style={{ marginLeft: 8 }}>{pending}</span> : null}
+        </Link>
         <Link href="/campaigns/new" className="btn btn-primary btn-glow">
           <Icon d="M12 5v14M5 12h14" /> Creează campanie nouă
         </Link>
@@ -49,6 +53,8 @@ export default async function CampaignsPage() {
                 <span className="pill pill-mono">{c.product_count} produs</span>
                 {c.has_logo ? <span className="pill pill-mono">logo</span> : null}
                 <span className="pill pill-mono">{c.aspect_ratio}</span>
+                {c.pending_count ? <span className="pill pill-mono pill-amber">{c.pending_count} de aprobat</span> : null}
+                {c.approved_count ? <span className="pill pill-mono pill-green">{c.approved_count} aprobat</span> : null}
               </div>
             </Link>
           ))}

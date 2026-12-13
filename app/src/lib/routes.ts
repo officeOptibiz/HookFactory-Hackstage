@@ -1,6 +1,6 @@
 /** App navigation: which route shows which screen. */
 export type NavItem = {
-  id: "library" | "clips" | "campaigns" | "approve" | "leak" | "buffer" | "journal" | "settings";
+  id: "library" | "clips" | "campaigns" | "campaign-approve" | "approve" | "leak" | "buffer" | "journal" | "settings";
   label: string;
   href: string;
   icon: string;
@@ -27,6 +27,7 @@ export const NAV_TOP: NavItem[] = [
 
 export const NAV_CAMPAIGNS: NavItem[] = [
   { id: "campaigns", label: "Campanii", href: "/campaigns", icon: ICONS.campaigns },
+  { id: "campaign-approve", label: "Aprobări campanii", href: "/approvals?tip=campanii", icon: ICONS.approve },
 ];
 
 export const NAV_BOTTOM: NavItem[] = [

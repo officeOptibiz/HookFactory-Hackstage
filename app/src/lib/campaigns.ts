@@ -39,7 +39,7 @@ export type Campaign = {
 };
 export type VideoPromptMeta = { title?: string; duration_s?: number; aspect_ratio?: string; shots?: number; summary_ro?: string; edited?: boolean; extra?: string | null };
 export type CampaignDetail = Campaign & { photos: ArtistPhoto[]; assets: CampaignAsset[] };
-export type CampaignCard = Campaign & { cover: string | null; photo_count: number; product_count: number; has_logo: boolean };
+export type CampaignCard = Campaign & { cover: string | null; photo_count: number; product_count: number; has_logo: boolean; pending_count: number; approved_count: number };
 
 type Sb = Awaited<ReturnType<typeof supabaseServer>>;
 
@@ -89,9 +89,9 @@ export async function listArtists(): Promise<Artist[]> {
 export async function listCampaigns(): Promise<CampaignCard[]> {
   if (dataMode === "mock") return [];
   const sb = await supabaseServer();
-  const { data, error } = await sb.from("campaigns").select(`${CAMPAIGN_COLS},campaign_assets(kind,storage_key)`).order("created_at", { ascending: false });
+  const { data, error } = await sb.from("campaigns").select(`${CAMPAIGN_COLS},campaign_assets(kind,storage_key,status)`).order("created_at", { ascending: false });
   if (error) throw error;
-  const rows = (data ?? []) as unknown as (CampaignRow & { campaign_assets: { kind: string; storage_key: string }[] })[];
+  const rows = (data ?? []) as unknown as (CampaignRow & { campaign_assets: { kind: string; storage_key: string; status: string | null }[] })[];
 
   // Copertă: prima poză de artist aleasă, altfel prima poză de produs.
   const photoIds = [...new Set(rows.flatMap((r) => r.artist_photo_ids.slice(0, 1)))];
@@ -111,6 +111,8 @@ export async function listCampaigns(): Promise<CampaignCard[]> {
       photo_count: r.artist_photo_ids.length,
       product_count: r.campaign_assets.filter((a) => a.kind === "product").length,
       has_logo: r.campaign_assets.some((a) => a.kind === "logo"),
+      pending_count: r.campaign_assets.filter((a) => a.kind === "output" && a.status === "PENDING_APPROVAL").length,
+      approved_count: r.campaign_assets.filter((a) => a.kind === "output" && (a.status === "APPROVED" || a.status === "SCHEDULED")).length,
     };
   });
 }
